@@ -26,7 +26,6 @@ jev = ["edgejev", "tinyjev"]
 dev = ["pytest>=7.4.0"]
 
 [tool.setuptools.packages.find]
-where = ["."]
-include = ["psmp*"]
-exclude = ["data*", "outputs*", "tests*"]
-
+where = ["core/python", "."]
+include = ["psmp*", "tools*"]
+exclude = ["data*", "outputs*", "tests*", "evolution*"]

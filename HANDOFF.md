@@ -164,3 +164,35 @@ pytest -v  # 全5件のユニットテストが全てPASSEDすることを確認
 - **Streamlit UI (`app.py`)**: Tab 5 の Cortex-R52 エミュレータに「⚡ パワートレイン種別（BEV / PHEV / HEV / ICE）」のセレクトボックスを追加し、パワートレインに応じたガード発動（S0〜S4）をインタラクティブに検証可能に拡張。
 - **ユニットテスト**: [`tests/test_powertrain.py`](tests/test_powertrain.py) を新設し、全3件 PASSED。既存テストも含め全テストが正常に通過することを確認。
 
+
+
+---
+
+## 8. okuya-x1c での作業実績（2026-11-25: ソースコード管理ディレクトリの3層構造再編）
+
+### (1) 背景と再編の目的
+委託元報告会・マイコン組込・パワートレイン別保護まで機能拡張が進んだことに伴い、ルート直下に散在していた評価スクリプト群、車載コアロジック、検討アルゴリズムの足跡を以下の3層に明確に分離・再編成。
+
+### (2) 新ディレクトリ構造
+1. **`core/` (電力マネジメントを実施するアプリ・コア)**:
+   - `core/python/psmp/`: 車載Pythonコア（Phase 1〜3、パワートレイン別保護、状態遷移ガード）
+   - `core/embedded/`: QC8255 Cortex-R52 向け組込エッジ実装（C99: ROM 772B/12.8ns、Rust `no_std`）
+2. **`tools/` (研究開発を支援するツール群)**:
+   - `tools/dashboard/`: Streamlit Web UI (`app.py`)
+   - `tools/evaluations/`: 各種ベンチマーク（学習ステップ、Cold-start、長期放置）
+   - `tools/reporting/`: 委託元報告スライド (PPTX) 自動生成
+   - `tools/data_loaders/`: 1,000台実走行ログからの駐車セッション抽出
+   - `tools/post_trip/`: 帰宅後の省電力実績集計・ROC再調整フィードバック (Phase 4)
+3. **`evolution/` (検討アルゴリズム進化の足跡)**:
+   - `evolution/README.md`: アルゴリズム進化の歴史と技術解説
+   - `gen0_baseline/`: 委託元初期コード (`deep7.py`, PPTX)
+   - `gen1_gaussian/`: 単一正規分布アプローチ（多峰性失敗の教訓）
+   - `gen2_ml_regression/`: LightGBMアプローチ（車載マイコン制約の教訓）
+   - `gen3_ecdf_multimodal/`: ECDF・カプランマイヤー生存関数（AUC 0.70達成）
+   - `gen4_coldstart/`: 未訪問先「個人癖×ナビカテゴリ」戦略（AUC 0.81達成）
+   - `gen5_powertrain/`: 長期放置分離 & パワートレイン連動型安全弁
+
+### (3) 互換性および動作検証
+- `pyproject.toml` を更新し、`pip install -e .` で `core/python` を認識。
+- `psmp.phase4_post_trip_evaluator` および `psmp.real_data_loader` の後方互換ラッパーを `core/python/psmp/` に配置し、既存コードからのインポートを完全維持。
+- 全ユニットテスト（`tests/` 配下の8件全て）が PASSED することを確認済み。

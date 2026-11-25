@@ -168,17 +168,17 @@ pytest -v  # 全5件のユニットテストが全てPASSEDすることを確認
 
 ---
 
-## 8. okuya-x1c での作業実績（2026-11-25: ソースコード管理ディレクトリの3層構造再編）
+## 8. okuya-x1c での作業実績（2026-11-25: ソースコード管理ディレクトリのAAOS標準3層再編）
 
 ### (1) 背景と再編の目的
-委託元報告会・マイコン組込・パワートレイン別保護まで機能拡張が進んだことに伴い、ルート直下に散在していた評価スクリプト群、車載コアロジック、検討アルゴリズムの足跡を以下の3層に明確に分離・再編成。
+車載AAOS等の標準アプリケーション設計に準拠し、ルート直下に散在していたスクリプト群を **「アプリ本体 (`app/`)」**（コア制御部とHMI/UI部）、**「研究開発支援ツール群 (`tools/`)」**、**「検討アルゴリズム進化の足跡 (`evolution/`)」** の3層に明確に分離・再編成。
 
 ### (2) 新ディレクトリ構造
-1. **`core/` (電力マネジメントを実施するアプリ・コア)**:
-   - `core/python/psmp/`: 車載Pythonコア（Phase 1〜3、パワートレイン別保護、状態遷移ガード）
-   - `core/embedded/`: QC8255 Cortex-R52 向け組込エッジ実装（C99: ROM 772B/12.8ns、Rust `no_std`）
-2. **`tools/` (研究開発を支援するツール群)**:
-   - `tools/dashboard/`: Streamlit Web UI (`app.py`)
+1. **`app/` (実際に電力マネジメントを実施するアプリ本体)**:
+   - `app/core/python/psmp/`: 車載Pythonコア（Phase 1〜3、パワートレイン保護、状態遷移ガード）
+   - `app/core/embedded/`: QC8255 Cortex-R52 向け組込エッジ実装（C99: ROM 772B/12.8ns、Rust `no_std`）
+   - `app/ui/`: 車載HMI・可視化・ROC再調整ダッシュボード（`app/ui/app.py`）
+2. **`tools/` (研究開発・実証実験を支援するツール群)**:
    - `tools/evaluations/`: 各種ベンチマーク（学習ステップ、Cold-start、長期放置）
    - `tools/reporting/`: 委託元報告スライド (PPTX) 自動生成
    - `tools/data_loaders/`: 1,000台実走行ログからの駐車セッション抽出
@@ -193,6 +193,6 @@ pytest -v  # 全5件のユニットテストが全てPASSEDすることを確認
    - `gen5_powertrain/`: 長期放置分離 & パワートレイン連動型安全弁
 
 ### (3) 互換性および動作検証
-- `pyproject.toml` を更新し、`pip install -e .` で `core/python` を認識。
-- `psmp.phase4_post_trip_evaluator` および `psmp.real_data_loader` の後方互換ラッパーを `core/python/psmp/` に配置し、既存コードからのインポートを完全維持。
+- `pyproject.toml` を更新し、`pip install -e .` で `app/core/python` を認識。
+- `psmp.phase4_post_trip_evaluator` および `psmp.real_data_loader` の後方互換ラッパーを `app/core/python/psmp/` に配置し、既存コードからのインポートを完全維持。
 - 全ユニットテスト（`tests/` 配下の8件全て）が PASSED することを確認済み。

@@ -40,7 +40,7 @@ from tools.data_loaders.real_data_loader import RealTripDataLoader
 
 
 # 最新 Footprint 世代名
-LATEST_GEN_NAME = "PSMP_Gen6"
+LATEST_GEN_NAME = "PSMP_latest(Gen 6)"
 
 
 def get_default_data_paths() -> Tuple[Path, Path]:
@@ -160,7 +160,7 @@ def plot_vehicle_roc_curves(
                 bbox=dict(boxstyle="round,pad=0.2", facecolor="white", alpha=0.8, edgecolor="#1f77b4"),
             )
 
-    ax1.set_title("1. ROC Curve: PSMP_Gen6 vs Benchmarks", fontsize=11, weight="bold")
+    ax1.set_title(f"1. ROC Curve: {LATEST_GEN_NAME} vs Benchmarks", fontsize=11, weight="bold")
     ax1.set_xlabel("False Positive Rate (FPR: Premature Wakeup Rate)", fontsize=10)
     ax1.set_ylabel("True Positive Rate (TPR: Ready-on-Return Rate)", fontsize=10)
     ax1.set_xlim(-0.02, 1.02)

@@ -74,6 +74,11 @@ pip install -e .
 .venv/bin/python tools/evaluations/evaluate_coldstart_strategies.py
 .venv/bin/python tools/evaluations/evaluate_long_parking_and_spontaneous.py
 
-# 5. 委託元報告用プレゼンテーションスライド (PPTX) の自動生成
+# 5. 車両ID指定によるROCカーブ出力ツール
+.venv/bin/python tools/evaluations/plot_vehicle_roc.py --list-vehicles
+.venv/bin/python tools/evaluations/plot_vehicle_roc.py --vehicle-id A00001
+.venv/bin/python tools/evaluations/plot_vehicle_roc.py -v B00741 -o outputs/roc_B00741.png -n 50
+
+# 6. 委託元報告用プレゼンテーションスライド (PPTX) の自動生成
 .venv/bin/python tools/reporting/generate_report_pptx.py
 ```

@@ -196,3 +196,25 @@ pytest -v  # 全5件のユニットテストが全てPASSEDすることを確認
 - `pyproject.toml` を更新し、`pip install -e .` で `app/core/python` を認識。
 - `psmp.phase4_post_trip_evaluator` および `psmp.real_data_loader` の後方互換ラッパーを `app/core/python/psmp/` に配置し、既存コードからのインポートを完全維持。
 - 全ユニットテスト（`tests/` 配下の8件全て）が PASSED することを確認済み。
+
+
+---
+
+## 9. okuya-x1c での作業実績（2026-11-30: 車両ID指定ROCカーブ出力ツールの追加）
+
+### (1) 背景と開発内容
+1,000台の実走行トリップログから任意の車両IDを指定し、その車両の出先駐車セッションにおけるROC感度特性曲線（ROC-AUC・Brierスコア・動作点閾値スイープ）をワンコマンドで自動解析・2パネル画像出力するCLIツール [`tools/evaluations/plot_vehicle_roc.py`](tools/evaluations/plot_vehicle_roc.py) を開発。
+
+### (2) 主要機能とオプション
+- **車両一覧表示**: `--list-vehicles` で全1,000台の出現頻度（トリップ数順）を表示。
+- **ROCカーブ可視化**:
+  - Panel 1: ROC曲線（EdgeJev System-1 AI vs LightGBM GBDT vs 統計タイマー基準）および代表動作点（$\theta=0.30, 0.50, 0.70$、Youden Index $J$）。
+  - Panel 2: 動作点閾値 $\theta$ における「快適度・レディ率」vs「省電力削減率」のトレードオフ曲線と Youden 最適動作点 $\theta^*$。
+- **実行例**:
+  ```bash
+  # 車両一覧表示
+  .venv/bin/python tools/evaluations/plot_vehicle_roc.py --list-vehicles
+
+  # 車両 A00001 のROC曲線を生成
+  .venv/bin/python tools/evaluations/plot_vehicle_roc.py -v A00001 -n 30 -o outputs/roc_curve_A00001.png
+  ```

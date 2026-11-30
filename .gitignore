@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.py[cod]
+*.pkl
 *$py.class
 *.so
 .pytest_cache/

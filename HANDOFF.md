@@ -218,3 +218,79 @@ pytest -v  # 全5件のユニットテストが全てPASSEDすることを確認
   # 車両 A00001 のROC曲線を生成
   .venv/bin/python tools/evaluations/plot_vehicle_roc.py -v A00001 -n 30 -o outputs/roc_curve_A00001.png
   ```
+
+---
+
+## 10. okuya-x1c での作業実績（2026-11-30夜: ECDF尾部ハザード実機整合・LightGBM修復・凡例ラベル体系化）
+
+### (1) ECDF尾部（Tail）ハザード計算の実機C99/Rust仕様整合
+- **課題**: 過去実績時間を超過したセッションにおいて、Python側が確率 `0.005`（超低確率）を返して完全放置・解錠遅延リスクを高め、滞在時間乖離車両（A00001等）でROC-AUCが0.26〜0.49と不当に低下していた。
+- **解決**: C99（`psmp_edge_engine.c:58`）および Rust `no_std`（`lib.rs:95`）仕様の「尾部安全側復帰（ハザード 100%）」に合わせ、`phase1_collector_learner.py` の尾部確率を `0.995` に整合。
+- **効果**: 車両 A00001 の ROC-AUC が **0.2689 $\to$ 0.6256** へ大幅改善し、Brierスコアも **0.4027 $\to$ 0.0960** へと大幅低減。
+
+### (2) LightGBM ベンチマーク学習時の多次元配列評価例外修復
+- `phase1_collector_learner.py` 内の `exact_durs or fb_durs` における numpy 配列真偽値判定例外を修復し、LightGBM ベンチマーク（Gen 2）学習が安定して動作するよう改善。
+
+### (3) ROCカーブ凡例ラベルの体系化（古典手法１ 〜 Gen 6）
+- グラフおよびサマリー出力の凡例ラベルをプロジェクトの進化系譜（Footprints）に統一：
+  - **Gen 6**: `Gen 6 (Latest, ECDF + Jev + ColdStart + SafetyGuards : AUC=0.xxxx, Brier=0.xxxx)`
+  - **Gen 2**: `Gen 2 (車両個別のLightGBM : AUC=0.xxxx, Brier=0.xxxx)`
+  - **Gen 1**: `Gen 1 (EdgeJev + Heuristic : AUC=0.xxxx, Brier=0.xxxx)`
+  - **Gen 0**: `Gen 0 (全車統計 LightGBM : AUC=0.xxxx, Brier=0.xxxx)`
+  - **古典手法１**: `古典手法１ (全車ガウス分布 Coarse POI Timer : AUC=0.xxxx)`
+- matplotlib の CJK 日本語フォント（`Noto Sans CJK JP`）設定を導入し、日本語ラベルが文字化けなく高品位にレンダリングされるよう対応。
+
+### (4) Gen 0 と古典手法１（委託元MLベースライン vs 古典タイマー）の完全分離実装
+- **背景と課題の分離**:
+  - 委託元ベースライン（`deep7.py`）は「全1,000車共通データで事前学習した大域GBDT」であり、これを **`Gen 0 (全車統計 LightGBM)`** と定義。
+  - 一方、単純なPOI滞在時間タイマーはML導入以前のヒューリスティックであり、これを **`古典手法１ (全車ガウス分布 Coarse POI Timer)`** と定義。
+  - 単調増加ハザードである古典タイマーは、A00001のような特定の車両で「駐車終盤に確率が上がる」ため一見 AUC ~0.70 を示すが、A00002等では AUC=0.4168 と推測以下に崩壊し、PR-AUC も 0.09 と最低水準（早期フライングによる激しい電力浪費）となる。
+- **実装内容**:
+  1. `psmp.models.lgbm_engine`: 全車共通学習時のドライバープロファイル欠損時フォールバックを実装。
+  2. `outputs/models/deep7_global_lgbm.pkl`: 複数車両（15台サンプル）のクロストリップ履歴から全車統計 LightGBM モデルを自動学習・キャッシュする `get_or_train_global_lgbm` を導入。
+  3. `Phase3ParkedMonitor` & `Phase4PostTripEvaluator`: `global_lgbm_wake_hvac_prob` の時系列推論・記録と ROC 曲線・AUC・Brier スコア算出を追加。閾値スイープ時の不要モデル推論をスキップする高速化ガードを導入（全8テストが14秒台で通過）。
+  4. `tools/evaluations/plot_vehicle_roc.py`: パネル1のROC曲線およびパネル2のPR曲線に Gen 0 と 古典手法１ の双方を明瞭にプロット。
+
+### (5) PR曲線 (Precision-Recall) および PR-AUC (Average Precision) の導入と3パネル評価化
+- **背景**: 駐車中のタイムステップは85〜90%が非復帰（陰性）の極端な不均衡データであり、ROC曲線（FPR）では膨大な真陰性（TN）に紛れて誤起動（FP）の電力浪費が隠蔽されてしまう。
+- **実装内容**:
+  1. `phase4_post_trip_evaluator.py`: `sklearn.metrics.precision_recall_curve` および `average_precision_score` を用いて、各世代（Gen 6, Gen 2, Gen 1, Gen 0 ①, Gen 0 ②）の PR 曲線および PR-AUC を算出。
+  2. `plot_vehicle_roc.py`: 従来の2パネルから3パネルレイアウト（Panel 1: ROC曲線, Panel 2: PR曲線＋No-Skill基準線, Panel 3: 動作トレードオフ）へ拡張。
+
+### (6) F1 スコア（Max F1 / 動作点F1）および Iso-F1 等高線の対応
+- **実装内容**:
+  1. `phase4_post_trip_evaluator.py`:
+     - 各世代の PR 曲線から達成可能な最大値 `max_f1_*` を算出。
+     - 閾値スイープ（`_sweep_thresholds_for_strategy`）において各動作点 $\theta$ ごとの `precision` と `f1_score` を算出し `ROCOperatingPointMetrics` に記録。
+  2. `plot_vehicle_roc.py`:
+     - Panel 2（PR曲線）の凡例に `Max F1` を表示し、背景に Iso-F1 等高線（$F_1 = 0.2, 0.4, 0.6, 0.8$）を描画。
+     - Panel 3（動作トレードオフ）の最適動作点注記に `F1` と `Prec` を追加。
+     - コンソールサマリーに Max F1 および 最適閾値 $\theta^*$ における F1 スコア・Precision・Recall を一覧出力。
+
+### (7) 車両別ECDF多峰性・ハザード分析＆評価ツール（`plot_vehicle_ecdf.py`）の新設
+- **背景**: ROC/PR曲線ツール（`plot_vehicle_roc.py`）とは別に、PSMPの中核的ブレークスルーである「ECDF（経験的累積分布関数）による多峰性克服とカプラン・マイヤー生存解析ハザード率」を直接可視化・定量評価する独立ツールの要望に対応。
+- **実装内容**:
+  1. `tools/evaluations/plot_vehicle_ecdf.py`:
+     - **Panel 1 (左上)**: ECDF実測累積ステップ関数 vs Gen 1 ガウス分布 vs 古典タイマー（乖離ひずみシェーディング＋分位点 P10/P50/P90）。
+     - **Panel 2 (右上)**: 滞在時間ヒストグラム＋KDE実データ確率密度＋ガウス分布PDF比較、Sarle's Bimodality Coefficient ($BC$) 多峰性診断、ピーク自動検出。
+     - **Panel 3 (左下)**: カプラン・マイヤー生存解析に基づく条件付き復帰ハザード率 $P(\text{wake} \mid T > t)$（Gen 6 ECDF vs Gen 1 ガウス vs 古典タイマー、$\Delta t$ 先読み、Deep Sleep維持領域シェーディング、尾部安全弁注記）。
+     - **Panel 4 (右下)**: 主要POI別滞在特性テーブル（サンプル数、中央値、P90、KS統計量 $D_{\text{KS}}$、Wasserstein $W_1$ 距離）および総合評価サマリー。
+  2. `tests/test_ecdf_evaluation.py`:
+     - 単峰/多峰BC算出、KS検定・Wasserstein距離、ハザード計算と尾部安全弁（0.995）、E2E評価メトリクス算出の全4テストを追加（テスト総数 12件全PASS）。
+  3. 出力例: `outputs/ecdf_analysis_A00001.png`, `outputs/ecdf_analysis_A00002.png`。
+
+### (8) 車両個別長期駐車・常用スロット・突発分離可視化ツール（`plot_vehicle_long_parking.py`）の新設
+- **背景**: 全車一括評価スクリプト（`evaluate_long_parking_and_spontaneous.py`）の集計に加え、特定車両（A00001等）の常用スロット判定と突発乗車分離効果を詳細可視化する個別ツールの要望に対応。
+- **実装内容**:
+  1. `tools/evaluations/plot_vehicle_long_parking.py`:
+     - **Panel 1 (左上)**: 常用乗車スロットヒートマップ（7曜日 × 24時間）＋評価期間中の突発乗車検知（未実績スロットの赤マーカー表示）。
+     - **Panel 2 (右上)**: 代表的な長期駐車エピソード（3日以上 / ≧72h）の実機制御タイムライン（DeepSleep 57.4mA vs Standby 94.4mA 状態遷移とIG-ON帰還結果）。
+     - **Panel 3 (左下)**: 1日あたり省電力時間（h/台日）と暗電流削減効果（mAカット）の比較棒グラフ（目標 ≧7.0h/日 ライン）。
+     - **Panel 4 (右下)**: 段階1（全セッション目標達成）＆ 段階2（突発除外時の全セッション遅延ゼロ件）達成評価サマリーカード。
+  2. `tests/test_long_parking_visualization.py`: 評価メトリクス計算およびE2Eプロット生成の全2テストを追加（テスト総数 14件全PASS）。
+  3. 出力例: `outputs/long_parking_A00001.png`, `outputs/long_parking_A00002.png`, `outputs/long_parking_A00003.png`。
+
+
+
+
+

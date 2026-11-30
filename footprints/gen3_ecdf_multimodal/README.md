@@ -16,3 +16,15 @@ $$P(\text{wake} \mid T > t) = \frac{F(t + \Delta t) - F(t)}{1 - F(t)}$$
 2. **極限の低リソース化**: わずか数十点のソート済み配列（テーブル参照）と二分探索だけで計算可能。
 3. **実証性能**:
    - 365日実データ評価において ROC-AUC 0.6969（約0.70）、Brierスコア 0.1051、レディ率 77.7% を達成。
+
+## 可視化・分析ツール
+ECDF分布、多峰性（Bimodality）、およびカプラン・マイヤー条件付きハザード率を実車両データで検証する専用CLIツール:
+```bash
+# 車両 A00001 のECDF・多峰性・ハザード解析プロットを出力
+python tools/evaluations/plot_vehicle_ecdf.py -v A00001 -o outputs/ecdf_analysis_A00001.png
+```
+- **Panel 1**: ECDF実測累積ステップ関数 vs Gen 1 ガウス分布 vs 古典タイマー
+- **Panel 2**: 実滞在時間ヒストグラム＋KDE密度＋多峰性診断（Sarle's Bimodality Coefficient）
+- **Panel 3**: カプラン・マイヤー生存解析ハザード率 $P(\text{wake} \mid T > t)$ と Deep Sleep 維持領域
+- **Panel 4**: 主要POI別滞在特性テーブル＆適合度（Kolmogorov-Smirnov / Wasserstein）サマリー
+

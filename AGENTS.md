@@ -100,7 +100,9 @@ pytest -v  # All 8 tests must PASS
 # 4. Run Streamlit UI
 streamlit run app/ui/app.py
 
-# 5. Vehicle ROC plotting tool
+# 5. Vehicle ROC, ECDF & Long-Parking plotting tools
 python tools/evaluations/plot_vehicle_roc.py --list-vehicles
 python tools/evaluations/plot_vehicle_roc.py -v A00001 -o outputs/roc_curve_A00001.png
+python tools/evaluations/plot_vehicle_ecdf.py -v A00001 -o outputs/ecdf_analysis_A00001.png
+python tools/evaluations/plot_vehicle_long_parking.py -v A00001 -o outputs/long_parking_A00001.png
 ```

@@ -680,7 +680,10 @@ def main():
 
         # 3. 1,000台全車検証ダッシュボード
         st.subheader("3. 📊 1,000台 × 548日実データ 全車検証ダッシュボード")
-        eval_csv_path = Path(__file__).resolve().parent / "outputs" / "criteria_step1_and_step2_evaluation.csv"
+        base_outputs_dir = Path(__file__).resolve().parents[2] / "outputs"
+        eval_csv_path = base_outputs_dir / "criteria_step1_and_step2_evaluation.csv"
+        if not eval_csv_path.exists():
+            eval_csv_path = Path(__file__).resolve().parent / "outputs" / "criteria_step1_and_step2_evaluation.csv"
         if eval_csv_path.exists():
             df_eval = pd.read_csv(eval_csv_path)
 

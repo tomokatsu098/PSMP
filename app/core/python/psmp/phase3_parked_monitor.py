@@ -71,6 +71,7 @@ class TimeStepLog:
     cumulative_energy_wh: float
     re_sleep_triggered: bool = False
     soc_guard_triggered: bool = False
+    global_lgbm_wake_hvac_prob: float = 0.0
 
 
 @dataclass
@@ -130,12 +131,14 @@ class Phase3ParkedMonitor:
         vehicle_sim: VehicleSimulator,
         lgbm_engine: Optional[LightGBMDecisionEngine] = None,
         specs: DeviceHardwareSpec = DEVICE_SPECS,
+        global_lgbm_engine: Optional[LightGBMDecisionEngine] = None,
     ):
         self.learner = phase1_learner
         self.jev = jev_engine
         self.lgbm = lgbm_engine
         self.sim = vehicle_sim
         self.specs = specs
+        self.global_lgbm = global_lgbm_engine
 
     def run_parked_session(
         self,
@@ -146,6 +149,7 @@ class Phase3ParkedMonitor:
         dt_minutes: float = 2.0,
         override_theta: Optional[float] = None,
         control_strategy: str = "psmp_jev",
+        collect_all_probabilities: bool = False,
     ) -> ParkingSessionSimulationResult:
         """
         IG-OFF (t=0) からドライバ帰還 IG-ON (t=event.duration_minutes) まで
@@ -168,10 +172,13 @@ class Phase3ParkedMonitor:
         step_idx = 0
         re_sleep_cooldown_until = -1.0  # 再スリープ後のクールダウンタイマー
 
-        # LightGBM が有効な場合はセッション滞在時間予測を事前キャッシュ
+        # LightGBM (個別 & 全車) が有効な場合はセッション滞在時間予測を事前キャッシュ
         cached_lgbm_stay = None
         if self.lgbm is not None and self.lgbm.is_fitted:
             cached_lgbm_stay = self.lgbm.predict_stay_duration(event)
+        cached_global_lgbm_stay = None
+        if self.global_lgbm is not None and self.global_lgbm.is_fitted:
+            cached_global_lgbm_stay = self.global_lgbm.predict_stay_duration(event)
 
         while state.elapsed_minutes < total_duration:
             t = state.elapsed_minutes
@@ -201,45 +208,50 @@ class Phase3ParkedMonitor:
             )
 
             # 2A. EdgeJev ローカル判断特化型AI (`system_one`) による動的1-Pass推論
-            jev_state_hvac = {
-                "phase": "PARKED_MONITOR",
-                "elapsed_minutes": t,
-                "expected_mean_minutes": initial_plan.stay_distribution.mean_minutes,
-                "expected_std_minutes": initial_plan.stay_distribution.std_minutes,
-                "device_lead_time_minutes": self.specs.hvac_lead_time_minutes,
-                "stat_return_prob_in_window": cond_prob_hvac,
-                "ambient_temp_c": state.ambient_temp_c,
-                "cabin_temp_c": state.cabin_temp_c,
-                "target_cabin_temp_c": state.target_cabin_temp_c,
-                "has_passengers": event.has_passengers,
-                "is_holiday": event.is_holiday,
-                "soc_pct": state.soc_pct,
-                "required_home_soc_pct": initial_plan.required_home_soc_with_margin_pct,
-                "home_charge_priority_alpha": profile.home_charge_priority_alpha,
-                "comfort_priority_beta": profile.comfort_priority_beta,
-                "allow_enroute_charging": profile.allow_enroute_charging,
-            }
+            need_jev = collect_all_probabilities or (control_strategy == "psmp_jev")
+            if need_jev:
+                jev_state_hvac = {
+                    "phase": "PARKED_MONITOR",
+                    "elapsed_minutes": t,
+                    "expected_mean_minutes": initial_plan.stay_distribution.mean_minutes,
+                    "expected_std_minutes": initial_plan.stay_distribution.std_minutes,
+                    "device_lead_time_minutes": self.specs.hvac_lead_time_minutes,
+                    "stat_return_prob_in_window": cond_prob_hvac,
+                    "ambient_temp_c": state.ambient_temp_c,
+                    "cabin_temp_c": state.cabin_temp_c,
+                    "target_cabin_temp_c": state.target_cabin_temp_c,
+                    "has_passengers": event.has_passengers,
+                    "is_holiday": event.is_holiday,
+                    "soc_pct": state.soc_pct,
+                    "required_home_soc_pct": initial_plan.required_home_soc_with_margin_pct,
+                    "home_charge_priority_alpha": profile.home_charge_priority_alpha,
+                    "comfort_priority_beta": profile.comfort_priority_beta,
+                    "allow_enroute_charging": profile.allow_enroute_charging,
+                }
 
-            jev_questions = {
-                "wake_up_hvac": {
-                    "type": "noul",
-                    "instructions": "Should HVAC pre-conditioning wake up now so the cabin is comfortable when the driver returns?",
-                },
-                "dynamic_precon_intensity": {
-                    "type": "score",
-                    "instructions": "Dynamic pre-conditioning power level based on current cabin temperature gap and SoC margin.",
-                    "criteria": ["Eco minimal", "Low", "Medium", "High", "Max boost"],
-                },
-            }
+                jev_questions = {
+                    "wake_up_hvac": {
+                        "type": "noul",
+                        "instructions": "Should HVAC pre-conditioning wake up now so the cabin is comfortable when the driver returns?",
+                    },
+                    "dynamic_precon_intensity": {
+                        "type": "score",
+                        "instructions": "Dynamic pre-conditioning power level based on current cabin temperature gap and SoC margin.",
+                        "criteria": ["Eco minimal", "Low", "Medium", "High", "Max boost"],
+                    },
+                }
 
-            jev_resp = self.jev.system_one(jev_state_hvac, jev_questions)
-            jev_prob_hvac = float(jev_resp["answers"]["wake_up_hvac"]["noul"])
-            dyn_score = float(jev_resp["answers"]["dynamic_precon_intensity"]["score"])
-            state.precon_intensity = round(0.45 + 0.55 * (dyn_score / 4.0), 3)
+                jev_resp = self.jev.system_one(jev_state_hvac, jev_questions)
+                jev_prob_hvac = float(jev_resp["answers"]["wake_up_hvac"]["noul"])
+                dyn_score = float(jev_resp["answers"]["dynamic_precon_intensity"]["score"])
+                state.precon_intensity = round(0.45 + 0.55 * (dyn_score / 4.0), 3)
+            else:
+                jev_prob_hvac = cond_prob_hvac
 
             # 2B. LightGBM による動的復帰確率推論
             soc_margin = state.soc_pct - initial_plan.required_home_soc_with_margin_pct
-            if self.lgbm is not None and self.lgbm.is_fitted:
+            need_lgbm = collect_all_probabilities or (control_strategy == "psmp_lightgbm")
+            if need_lgbm and self.lgbm is not None and self.lgbm.is_fitted:
                 lgbm_prob_hvac, _ = self.lgbm.predict_wakeup_probability(
                     rec=event,
                     elapsed_minutes=t,
@@ -252,6 +264,22 @@ class Phase3ParkedMonitor:
                 )
             else:
                 lgbm_prob_hvac = cond_prob_hvac
+
+            # 2C. deep7 全車LightGBM (Gen 0) による動的復帰確率推論
+            need_global_lgbm = collect_all_probabilities or (control_strategy in ("deep7_global", "psmp_global_lgbm"))
+            if need_global_lgbm and self.global_lgbm is not None and self.global_lgbm.is_fitted:
+                global_lgbm_prob_hvac, _ = self.global_lgbm.predict_wakeup_probability(
+                    rec=event,
+                    elapsed_minutes=t,
+                    expected_std_minutes=initial_plan.stay_distribution.std_minutes,
+                    stat_cond_hazard_prob=cond_prob_hvac,
+                    soc_margin_pct=soc_margin,
+                    alpha_range=profile.home_charge_priority_alpha,
+                    beta_comfort=profile.comfort_priority_beta,
+                    cached_pred_stay=cached_global_lgbm_stay,
+                )
+            else:
+                global_lgbm_prob_hvac = 0.0
 
             # 3. 制御戦略に応じたアクティブ予測確率と実効閾値 eff_theta の決定
             soc_guard_triggered = False
@@ -425,6 +453,7 @@ class Phase3ParkedMonitor:
                     jev_wake_batt_prob=round(active_prob_batt, 4),
                     effective_threshold_theta=round(eff_theta, 3),
                     gen6_ecdf_prob=round(cond_prob_hvac, 4),
+                    global_lgbm_wake_hvac_prob=round(global_lgbm_prob_hvac, 4),
                     ground_truth_should_wake_hvac=gt_should_wake_hvac,
                     predicted_wake_hvac=pred_wake_hvac,
                     hvac_state=state.hvac_state.value,

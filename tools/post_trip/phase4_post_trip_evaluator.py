@@ -13,7 +13,13 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import auc, brier_score_loss, roc_curve
+from sklearn.metrics import (
+    auc,
+    average_precision_score,
+    brier_score_loss,
+    precision_recall_curve,
+    roc_curve,
+)
 
 from psmp.config import DriverPreferenceProfile
 from psmp.models.jev_engine import JevDecisionEngine
@@ -41,6 +47,8 @@ class ROCOperatingPointMetrics:
     energy_saving_vs_always_on_pct: float # 常時稼働比の省電力削減率 (%)
     home_without_charge_rate: float       # 自宅まで無充電で帰還できた割合 (%)
     utility_score: float                  # ドライバ嗜好を加味した総合効用スコア
+    precision: float = 0.0                # 適合率 (起電したうち本当に復帰直前だった割合 TP / (TP + FP))
+    f1_score: float = 0.0                 # F1スコア (2 * Prec * Rec / (Prec + Rec))
 
 
 @dataclass
@@ -74,6 +82,35 @@ class ROCEvaluationReport:
     tpr_curve_gen6: List[float] = field(default_factory=list)
     thresholds_gen6: List[float] = field(default_factory=list)
     operating_points_gen6: List[ROCOperatingPointMetrics] = field(default_factory=list)
+    # Gen 0: deep7 全車LightGBM (全車統計モデル)
+    roc_auc_deep7_global: float = 0.0
+    brier_score_deep7_global: float = 0.0
+    fpr_curve_deep7_global: List[float] = field(default_factory=list)
+    tpr_curve_deep7_global: List[float] = field(default_factory=list)
+    thresholds_deep7_global: List[float] = field(default_factory=list)
+    # Precision-Recall (PR) 曲線 & PR-AUC (Average Precision)
+    pr_auc_gen6: float = 0.0
+    precision_curve_gen6: List[float] = field(default_factory=list)
+    recall_curve_gen6: List[float] = field(default_factory=list)
+    pr_auc_lgbm: float = 0.0
+    precision_curve_lgbm: List[float] = field(default_factory=list)
+    recall_curve_lgbm: List[float] = field(default_factory=list)
+    pr_auc_jev: float = 0.0
+    precision_curve_jev: List[float] = field(default_factory=list)
+    recall_curve_jev: List[float] = field(default_factory=list)
+    pr_auc_deep7_global: float = 0.0
+    precision_curve_deep7_global: List[float] = field(default_factory=list)
+    recall_curve_deep7_global: List[float] = field(default_factory=list)
+    pr_auc_stat: float = 0.0
+    precision_curve_stat: List[float] = field(default_factory=list)
+    recall_curve_stat: List[float] = field(default_factory=list)
+    positive_ratio: float = 0.0
+    # F1 スコア (PR曲線における最大F1スコア)
+    max_f1_gen6: float = 0.0
+    max_f1_lgbm: float = 0.0
+    max_f1_jev: float = 0.0
+    max_f1_deep7_global: float = 0.0
+    max_f1_stat: float = 0.0
 
 
 class Phase4PostTripEvaluator:
@@ -124,6 +161,7 @@ class Phase4PostTripEvaluator:
                 initial_env_state=init_state,
                 override_theta=custom_theta,
                 control_strategy=strat,
+                collect_all_probabilities=True,
             )
         return results
 
@@ -166,6 +204,9 @@ class Phase4PostTripEvaluator:
 
             tpr_val = tp / max(1, tp + fn)
             fpr_val = fp / max(1, fp + tn)
+            prec_val = tp / max(1, tp + fp) if (tp + fp) > 0 else 0.0
+            denom_f1 = prec_val + tpr_val
+            f1_val = (2.0 * prec_val * tpr_val) / denom_f1 if denom_f1 > 0 else 0.0
             spec_val = 1.0 - fpr_val
             youden = tpr_val - fpr_val
 
@@ -191,6 +232,8 @@ class Phase4PostTripEvaluator:
                     energy_saving_vs_always_on_pct=round(saving_pct, 1),
                     home_without_charge_rate=round(home_rate, 1),
                     utility_score=round(util, 4),
+                    precision=round(float(prec_val), 4),
+                    f1_score=round(float(f1_val), 4),
                 )
             )
         return op_metrics_list
@@ -240,6 +283,7 @@ class Phase4PostTripEvaluator:
         y_score_lgbm: List[float] = []
         y_score_stat: List[float] = []
         y_score_gen6: List[float] = []
+        y_score_deep7_global: List[float] = []
 
         always_on_results: List[ParkingSessionSimulationResult] = []
         no_precon_results: List[ParkingSessionSimulationResult] = []
@@ -257,7 +301,7 @@ class Phase4PostTripEvaluator:
             cached_plans.append((ev, prof, plan, init_state))
 
             res_jev = self.phase3.run_parked_session(
-                ev, prof, plan, init_state, control_strategy="psmp_jev"
+                ev, prof, plan, init_state, control_strategy="psmp_jev", collect_all_probabilities=True
             )
             res_lgbm = self.phase3.run_parked_session(
                 ev, prof, plan, init_state, control_strategy="psmp_lightgbm"
@@ -284,6 +328,7 @@ class Phase4PostTripEvaluator:
                 y_score_lgbm.append(step_log.lgbm_wake_hvac_prob)
                 y_score_stat.append(step_log.stat_hazard_prob)
                 y_score_gen6.append(step_log.gen6_ecdf_prob)
+                y_score_deep7_global.append(getattr(step_log, "global_lgbm_wake_hvac_prob", 0.0))
 
         # ROC Curve, AUC, Brier Score (確率較正精度: 低いほど優れる)
         fpr_jev, tpr_jev, th_jev = roc_curve(y_true_steps, y_score_jev)
@@ -297,10 +342,61 @@ class Phase4PostTripEvaluator:
         fpr_stat, tpr_stat, _ = roc_curve(y_true_steps, y_score_stat)
         roc_auc_stat = float(auc(fpr_stat, tpr_stat))
 
+        # Gen 0: deep7 全車LightGBM
+        roc_auc_d7 = 0.0
+        brier_d7 = 0.0
+        fpr_d7_list, tpr_d7_list, th_d7_list = [], [], []
+        if any(s > 0 for s in y_score_deep7_global):
+            fpr_d7, tpr_d7, th_d7 = roc_curve(y_true_steps, y_score_deep7_global)
+            roc_auc_d7 = float(auc(fpr_d7, tpr_d7))
+            brier_d7 = float(brier_score_loss(y_true_steps, y_score_deep7_global))
+            fpr_d7_list = [round(float(x), 4) for x in fpr_d7]
+            tpr_d7_list = [round(float(x), 4) for x in tpr_d7]
+            th_d7_list = [round(float(x), 4) for x in th_d7]
+
         # PSMP_Gen6 (最新アルゴ: ECDF Hazard + Cortex-R52 安全弁)
         fpr_gen6, tpr_gen6, th_gen6 = roc_curve(y_true_steps, y_score_gen6)
         roc_auc_gen6 = float(auc(fpr_gen6, tpr_gen6))
         brier_gen6 = float(brier_score_loss(y_true_steps, y_score_gen6))
+
+        # Precision-Recall Curve & Average Precision (PR-AUC)
+        prec_gen6, rec_gen6, _ = precision_recall_curve(y_true_steps, y_score_gen6)
+        pr_auc_gen6 = float(average_precision_score(y_true_steps, y_score_gen6))
+
+        prec_lgbm, rec_lgbm, _ = precision_recall_curve(y_true_steps, y_score_lgbm)
+        pr_auc_lgbm = float(average_precision_score(y_true_steps, y_score_lgbm))
+
+        prec_jev, rec_jev, _ = precision_recall_curve(y_true_steps, y_score_jev)
+        pr_auc_jev = float(average_precision_score(y_true_steps, y_score_jev))
+
+        prec_stat, rec_stat, _ = precision_recall_curve(y_true_steps, y_score_stat)
+        pr_auc_stat = float(average_precision_score(y_true_steps, y_score_stat))
+
+        prec_d7_list, rec_d7_list = [], []
+        pr_auc_d7 = 0.0
+        max_f1_d7 = 0.0
+        if any(s > 0 for s in y_score_deep7_global):
+            prec_d7, rec_d7, _ = precision_recall_curve(y_true_steps, y_score_deep7_global)
+            pr_auc_d7 = float(average_precision_score(y_true_steps, y_score_deep7_global))
+            prec_d7_list = [round(float(x), 4) for x in prec_d7]
+            rec_d7_list = [round(float(x), 4) for x in rec_d7]
+
+        def _calc_max_f1(prec_arr: np.ndarray, rec_arr: np.ndarray) -> float:
+            if len(prec_arr) == 0 or len(rec_arr) == 0:
+                return 0.0
+            denom = prec_arr + rec_arr
+            with np.errstate(divide="ignore", invalid="ignore"):
+                f1_arr = np.where(denom > 0, 2.0 * (prec_arr * rec_arr) / denom, 0.0)
+            return float(np.max(f1_arr)) if len(f1_arr) > 0 else 0.0
+
+        max_f1_gen6 = _calc_max_f1(prec_gen6, rec_gen6)
+        max_f1_lgbm = _calc_max_f1(prec_lgbm, rec_lgbm)
+        max_f1_jev = _calc_max_f1(prec_jev, rec_jev)
+        max_f1_stat = _calc_max_f1(prec_stat, rec_stat)
+        if any(s > 0 for s in y_score_deep7_global):
+            max_f1_d7 = _calc_max_f1(prec_d7, rec_d7)
+
+        pos_ratio = float(np.mean(y_true_steps)) if y_true_steps else 0.0
 
         avg_always_on_wh = float(np.mean([r.parking_energy_consumed_wh for r in always_on_results]))
 
@@ -377,4 +473,30 @@ class Phase4PostTripEvaluator:
             tpr_curve_gen6=[round(float(x), 4) for x in tpr_gen6],
             thresholds_gen6=[round(float(x), 4) for x in th_gen6],
             operating_points_gen6=op_gen6_list,
+            roc_auc_deep7_global=round(roc_auc_d7, 4),
+            brier_score_deep7_global=round(brier_d7, 4),
+            fpr_curve_deep7_global=fpr_d7_list,
+            tpr_curve_deep7_global=tpr_d7_list,
+            thresholds_deep7_global=th_d7_list,
+            pr_auc_gen6=round(pr_auc_gen6, 4),
+            precision_curve_gen6=[round(float(x), 4) for x in prec_gen6],
+            recall_curve_gen6=[round(float(x), 4) for x in rec_gen6],
+            pr_auc_lgbm=round(pr_auc_lgbm, 4),
+            precision_curve_lgbm=[round(float(x), 4) for x in prec_lgbm],
+            recall_curve_lgbm=[round(float(x), 4) for x in rec_lgbm],
+            pr_auc_jev=round(pr_auc_jev, 4),
+            precision_curve_jev=[round(float(x), 4) for x in prec_jev],
+            recall_curve_jev=[round(float(x), 4) for x in rec_jev],
+            pr_auc_deep7_global=round(pr_auc_d7, 4),
+            precision_curve_deep7_global=prec_d7_list,
+            recall_curve_deep7_global=rec_d7_list,
+            pr_auc_stat=round(pr_auc_stat, 4),
+            precision_curve_stat=[round(float(x), 4) for x in prec_stat],
+            recall_curve_stat=[round(float(x), 4) for x in rec_stat],
+            positive_ratio=round(pos_ratio, 4),
+            max_f1_gen6=round(max_f1_gen6, 4),
+            max_f1_lgbm=round(max_f1_lgbm, 4),
+            max_f1_jev=round(max_f1_jev, 4),
+            max_f1_deep7_global=round(max_f1_d7, 4),
+            max_f1_stat=round(max_f1_stat, 4),
         )

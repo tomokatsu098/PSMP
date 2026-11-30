@@ -401,8 +401,16 @@ class Phase1CollectorLearner:
             w = exact_dist.confidence_weight
             mean_b = w * exact_dist.mean_minutes + (1.0 - w) * fb_dist.mean_minutes
             std_b = w * exact_dist.std_minutes + (1.0 - w) * fb_dist.std_minutes
-            # 生データは条件キー側を優先（無ければフォールバック）
-            raw_durs = exact_dist.raw_durations if (exact_dist.raw_durations is not None and len(exact_dist.raw_durations) >= 3) else fb_dist.raw_durations
+            # 生データ: 条件キー側 (exact_dist) のサンプルが十分 (>= 5) であれば優先、
+            # 少数 (3-4件) でかつ POI 全体 (fb_dist) が豊富な場合は fb_dist の生データを採用して過学習・局所化を防止
+            exact_durs = exact_dist.raw_durations
+            fb_durs = fb_dist.raw_durations
+            if exact_durs is not None and len(exact_durs) >= 5:
+                raw_durs = exact_durs
+            elif fb_durs is not None and len(fb_durs) >= 3:
+                raw_durs = fb_durs
+            else:
+                raw_durs = exact_durs if exact_durs is not None else fb_durs
             return poi, LearnedStayDistribution(
                 mean_minutes=round(mean_b, 2),
                 std_minutes=round(std_b, 2),
@@ -473,7 +481,8 @@ class Phase1CollectorLearner:
             surv_idx = np.searchsorted(raw_durs, elapsed_minutes, side="right")
             n_surv = len(raw_durs) - surv_idx
             if n_surv <= 0:
-                return 0.005
+                # C99/Rust 実機仕様 (psmp_edge_engine.c:58): 過去実績上限超過時は尾部ハザードとして安全側で復帰
+                return 0.995
             ret_idx = np.searchsorted(raw_durs, elapsed_minutes + horizon_minutes, side="right")
             n_ret = ret_idx - surv_idx
             hazard = (n_ret + 0.15) / (n_surv + 1.0)

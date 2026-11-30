@@ -131,7 +131,7 @@ def run_coldstart_comparison():
                 surv_idx = np.searchsorted(raw_durs, elapsed_minutes, side="right")
                 n_surv = len(raw_durs) - surv_idx
                 if n_surv <= 0:
-                    return 0.005
+                    return 0.995
                 ret_idx = np.searchsorted(raw_durs, elapsed_minutes + horizon_minutes, side="right")
                 n_ret = ret_idx - surv_idx
                 hazard = (n_ret + 0.15) / (n_surv + 1.0)
@@ -180,7 +180,7 @@ def run_coldstart_comparison():
                 surv_idx = np.searchsorted(raw_durs, elapsed_minutes, side="right")
                 n_surv = len(raw_durs) - surv_idx
                 if n_surv <= 0:
-                    return 0.005
+                    return 0.995
                 ret_idx = np.searchsorted(raw_durs, elapsed_minutes + horizon_minutes, side="right")
                 n_ret = ret_idx - surv_idx
                 hazard = (n_ret + 0.15) / (n_surv + 1.0)

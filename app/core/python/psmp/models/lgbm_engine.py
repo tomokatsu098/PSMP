@@ -17,7 +17,7 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
-from psmp.config import DEVICE_SPECS, DEFAULT_DRIVER_PROFILES, DEFAULT_POI_CLUSTERS
+from psmp.config import DEVICE_SPECS, DEFAULT_DRIVER_PROFILES, DEFAULT_POI_CLUSTERS, DriverPreferenceProfile
 from psmp.phase1_collector_learner import ParkingEventRecord, Phase1CollectorLearner
 
 
@@ -145,7 +145,23 @@ class LightGBMDecisionEngine:
         lead_window = DEVICE_SPECS.hvac_lead_time_minutes + 4.0
 
         for idx, rec in enumerate(train_records):
-            prof = phase1_learner.driver_profiles[rec.driver_id]
+            prof = phase1_learner.driver_profiles.get(rec.driver_id)
+            if prof is None:
+                prof = DEFAULT_DRIVER_PROFILES.get(
+                    rec.driver_id,
+                    DriverPreferenceProfile(
+                        driver_id=rec.driver_id,
+                        name_ja=f"車両_{rec.driver_id}",
+                        description_ja="自動生成プロファイル",
+                        home_charge_priority_alpha=0.60,
+                        comfort_priority_beta=0.60,
+                        allow_enroute_charging=False,
+                        roc_threshold_theta=0.50,
+                        min_home_arrival_soc_pct=15.0,
+                        battery_capacity_kwh=60.0,
+                        efficiency_km_per_kwh=6.5,
+                    ),
+                )
             _, stay_dist = phase1_learner.predict_stay_distribution(
                 rec.driver_id, rec.lat, rec.lon, rec.park_start_dt, rec.is_holiday, rec.has_passengers
             )

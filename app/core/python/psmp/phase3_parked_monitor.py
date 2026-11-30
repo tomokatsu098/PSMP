@@ -49,6 +49,7 @@ class TimeStepLog:
     jev_wake_ivi_prob: float
     jev_wake_batt_prob: float
     effective_threshold_theta: float
+    gen6_ecdf_prob: float
 
     # ROC評価用の正解ラベル (Ground Truth):
     # 「本当に今後 HVAC リードタイム + 許容窓 (例: 16分) 以内にドライバが戻ってきたか？」
@@ -279,6 +280,16 @@ class Phase3ParkedMonitor:
                     current_policy = PowerPolicyMode.HOME_RANGE_GUARD
                     eff_theta = min(0.92, base_theta + 0.25)
 
+            elif control_strategy in ("psmp_gen6", "psmp_latest"):
+                active_prob_hvac = cond_prob_hvac
+                is_harsh_weather = (state.ambient_temp_c >= 31.0) or (state.ambient_temp_c <= 5.0)
+                if (event.has_passengers or is_harsh_weather) and (soc_margin >= 6.0 or profile.allow_enroute_charging):
+                    eff_theta = max(0.08, base_theta - 0.08)
+                if soc_margin <= 2.0 and not profile.allow_enroute_charging:
+                    soc_guard_triggered = True
+                    current_policy = PowerPolicyMode.HOME_RANGE_GUARD
+                    eff_theta = min(0.92, base_theta + 0.25)
+
             elif control_strategy == "stat_baseline":
                 active_prob_hvac = coarse_stat_prob
             else:
@@ -413,6 +424,7 @@ class Phase3ParkedMonitor:
                     jev_wake_ivi_prob=round(active_prob_ivi, 4),
                     jev_wake_batt_prob=round(active_prob_batt, 4),
                     effective_threshold_theta=round(eff_theta, 3),
+                    gen6_ecdf_prob=round(cond_prob_hvac, 4),
                     ground_truth_should_wake_hvac=gt_should_wake_hvac,
                     predicted_wake_hvac=pred_wake_hvac,
                     hvac_state=state.hvac_state.value,

@@ -67,6 +67,13 @@ class ROCEvaluationReport:
     recommended_theta_lgbm_by_driver: Dict[str, float]
     strategy_comparison_df: pd.DataFrame
     lgbm_feature_importances: Dict[str, float] = field(default_factory=dict)
+    # PSMP_Gen6 (最新アルゴ: ECDF Hazard + 安全弁)
+    roc_auc_gen6: float = 0.0
+    brier_score_gen6: float = 0.0
+    fpr_curve_gen6: List[float] = field(default_factory=list)
+    tpr_curve_gen6: List[float] = field(default_factory=list)
+    thresholds_gen6: List[float] = field(default_factory=list)
+    operating_points_gen6: List[ROCOperatingPointMetrics] = field(default_factory=list)
 
 
 class Phase4PostTripEvaluator:
@@ -232,6 +239,7 @@ class Phase4PostTripEvaluator:
         y_score_jev: List[float] = []
         y_score_lgbm: List[float] = []
         y_score_stat: List[float] = []
+        y_score_gen6: List[float] = []
 
         always_on_results: List[ParkingSessionSimulationResult] = []
         no_precon_results: List[ParkingSessionSimulationResult] = []
@@ -275,6 +283,7 @@ class Phase4PostTripEvaluator:
                 y_score_jev.append(step_log.jev_wake_hvac_prob)
                 y_score_lgbm.append(step_log.lgbm_wake_hvac_prob)
                 y_score_stat.append(step_log.stat_hazard_prob)
+                y_score_gen6.append(step_log.gen6_ecdf_prob)
 
         # ROC Curve, AUC, Brier Score (確率較正精度: 低いほど優れる)
         fpr_jev, tpr_jev, th_jev = roc_curve(y_true_steps, y_score_jev)
@@ -288,9 +297,17 @@ class Phase4PostTripEvaluator:
         fpr_stat, tpr_stat, _ = roc_curve(y_true_steps, y_score_stat)
         roc_auc_stat = float(auc(fpr_stat, tpr_stat))
 
+        # PSMP_Gen6 (最新アルゴ: ECDF Hazard + Cortex-R52 安全弁)
+        fpr_gen6, tpr_gen6, th_gen6 = roc_curve(y_true_steps, y_score_gen6)
+        roc_auc_gen6 = float(auc(fpr_gen6, tpr_gen6))
+        brier_gen6 = float(brier_score_loss(y_true_steps, y_score_gen6))
+
         avg_always_on_wh = float(np.mean([r.parking_energy_consumed_wh for r in always_on_results]))
 
-        # EdgeJev と LightGBM それぞれの閾値 θ スイープ
+        # 各アルゴリズムの閾値 θ スイープ
+        op_gen6_list = self._sweep_thresholds_for_strategy(
+            cached_plans, theta_grid, "psmp_gen6", "PSMP_Gen6", avg_always_on_wh
+        )
         op_jev_list = self._sweep_thresholds_for_strategy(
             cached_plans, theta_grid, "psmp_jev", "EdgeJev", avg_always_on_wh
         )
@@ -354,4 +371,10 @@ class Phase4PostTripEvaluator:
             recommended_theta_lgbm_by_driver=rec_thetas_lgbm,
             strategy_comparison_df=pd.DataFrame(comp_rows),
             lgbm_feature_importances=feat_imp,
+            roc_auc_gen6=round(roc_auc_gen6, 4),
+            brier_score_gen6=round(brier_gen6, 4),
+            fpr_curve_gen6=[round(float(x), 4) for x in fpr_gen6],
+            tpr_curve_gen6=[round(float(x), 4) for x in tpr_gen6],
+            thresholds_gen6=[round(float(x), 4) for x in th_gen6],
+            operating_points_gen6=op_gen6_list,
         )

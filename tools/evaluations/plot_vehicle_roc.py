@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """
 PSMP Vehicle-Specific ROC Curve Generator (`plot_vehicle_roc.py`)
-車両IDを指定して、その車両の出先駐車セッションにおけるROC感度特性曲線（ROC-AUC・Brierスコア・動作点閾値スイープ）を出力・可視化するツール。
+車両IDを指定して、その車両の出先駐車セッションにおける最新アルゴリズム (PSMP_Gen6) および
+歴代検討アルゴリズム (LightGBM Gen2, Jev System-1 Gen1, Coarse Stat Gen0) の
+ROC感度特性曲線（ROC-AUC・Brierスコア・動作点閾値スイープ）を出力・可視化するツール。
 
 使用例:
   # 車両 A00001 のROC曲線を生成・画像保存
   python tools/evaluations/plot_vehicle_roc.py --vehicle-id A00001
 
   # 出力先やサンプルセッション数を指定
-  python tools/evaluations/plot_vehicle_roc.py -v B00001 -o outputs/roc_B00001.png -n 50
+  python tools/evaluations/plot_vehicle_roc.py -v B00741 -o outputs/roc_B00741.png -n 50
 
   # 利用可能な車両ID一覧を確認
   python tools/evaluations/plot_vehicle_roc.py --list-vehicles
 """
 
 import argparse
-import os
 from pathlib import Path
 import sys
 from typing import Dict, List, Optional, Tuple
@@ -36,6 +37,10 @@ from psmp.phase2_ig_off_planner import Phase2IGOffPlanner
 from psmp.phase3_parked_monitor import Phase3ParkedMonitor
 from psmp.phase4_post_trip_evaluator import Phase4PostTripEvaluator, ROCEvaluationReport
 from tools.data_loaders.real_data_loader import RealTripDataLoader
+
+
+# 最新 Footprint 世代名
+LATEST_GEN_NAME = "PSMP_Gen6"
 
 
 def get_default_data_paths() -> Tuple[Path, Path]:
@@ -84,17 +89,22 @@ def plot_vehicle_roc_curves(
     )
 
     # -------------------------------------------------------------
-    # Panel 1: ROC Curve (EdgeJev vs LightGBM vs Baseline)
+    # Panel 1: ROC Curve (PSMP_Gen6 vs LightGBM Gen2 vs Jev Gen1 vs Stat Gen0)
     # -------------------------------------------------------------
     ax1 = axes[0]
-    ax1.plot(
-        report.fpr_curve_jev,
-        report.tpr_curve_jev,
-        color="#1f77b4",
-        lw=2.8,
-        label=f"EdgeJev System-1 AI (AUC={report.roc_auc_jev:.4f}, Brier={report.brier_score_jev:.4f})",
-    )
 
+    # ① PSMP_Gen6 (最新アルゴ: ECDF Hazard + Cortex-R52 実機組込エッジエンジン)
+    if report.fpr_curve_gen6 and len(report.fpr_curve_gen6) > 1:
+        ax1.plot(
+            report.fpr_curve_gen6,
+            report.tpr_curve_gen6,
+            color="#1f77b4",
+            lw=3.0,
+            label=f"{LATEST_GEN_NAME} (Latest ECDF Core: AUC={report.roc_auc_gen6:.4f}, Brier={report.brier_score_gen6:.4f})",
+            zorder=4,
+        )
+
+    # ② LightGBM (Gen 2 機械学習ベンチマーク)
     if report.fpr_curve_lgbm and len(report.fpr_curve_lgbm) > 1:
         ax1.plot(
             report.fpr_curve_lgbm,
@@ -102,79 +112,96 @@ def plot_vehicle_roc_curves(
             color="#2ca02c",
             lw=2.3,
             linestyle="-.",
-            label=f"LightGBM GBDT (AUC={report.roc_auc_lgbm:.4f}, Brier={report.brier_score_lgbm:.4f})",
+            label=f"LightGBM (Gen 2 Benchmark: AUC={report.roc_auc_lgbm:.4f}, Brier={report.brier_score_lgbm:.4f})",
+            zorder=3,
         )
 
+    # ③ Jev System-1 (Gen 1 ヒューリスティック補正: 多峰性による確率潰れ検討版)
+    if report.fpr_curve_jev and len(report.fpr_curve_jev) > 1:
+        ax1.plot(
+            report.fpr_curve_jev,
+            report.tpr_curve_jev,
+            color="#9467bd",
+            lw=1.8,
+            linestyle="--",
+            label=f"Jev System-1 (Gen 1 Heuristic: AUC={report.roc_auc_jev:.4f}, Brier={report.brier_score_jev:.4f})",
+            zorder=2,
+        )
+
+    # ④ Coarse POI Stat (Gen 0 粗統計タイマー基準)
     if report.fpr_curve_stat and len(report.fpr_curve_stat) > 1:
         ax1.plot(
             report.fpr_curve_stat,
             report.tpr_curve_stat,
             color="#ff7f0e",
-            lw=1.8,
-            linestyle="--",
-            label=f"Coarse Stat Timer (AUC={report.roc_auc_stat_baseline:.4f})",
+            lw=1.5,
+            linestyle=":",
+            label=f"Coarse POI Stat (Gen 0 Baseline: AUC={report.roc_auc_stat_baseline:.4f})",
+            zorder=1,
         )
 
     # 45度 対角ランダム推測線
-    ax1.plot([0, 1], [0, 1], color="gray", lw=1.0, linestyle=":", label="Random Guess (AUC=0.50)")
+    ax1.plot([0, 1], [0, 1], color="gray", lw=1.0, linestyle=":", label="Random Guess (AUC=0.50)", zorder=0)
 
-    # 代表動作点 (θ=0.30, 0.50, 0.70) の散布図プロット
+    # PSMP_Gen6 の代表動作点 (θ=0.30, 0.50, 0.70) の散布図プロット
+    target_ops = report.operating_points_gen6 if report.operating_points_gen6 else report.operating_points
     target_thetas = (0.30, 0.50, 0.70)
-    for op in report.operating_points:
+    for op in target_ops:
         if any(abs(op.theta - t) < 1e-3 for t in target_thetas):
             ax1.scatter([op.fpr_false_alarm], [op.tpr_sensitivity], color="#1f77b4", s=70, zorder=5)
             ax1.annotate(
-                f"θ={op.theta:.2f}\n(J={op.youden_j:.2f})",
+                f"{LATEST_GEN_NAME}\nθ={op.theta:.2f} (J={op.youden_j:.2f})",
                 (op.fpr_false_alarm, op.tpr_sensitivity),
                 textcoords="offset points",
                 xytext=(8, -12),
                 fontsize=8,
                 weight="bold",
                 color="#1f77b4",
-                bbox=dict(boxstyle="round,pad=0.2", facecolor="white", alpha=0.7, edgecolor="#1f77b4"),
+                bbox=dict(boxstyle="round,pad=0.2", facecolor="white", alpha=0.8, edgecolor="#1f77b4"),
             )
 
-    ax1.set_title("1. ROC Curve (Sensitivity vs False Positive Rate)", fontsize=11, weight="bold")
+    ax1.set_title("1. ROC Curve: PSMP_Gen6 vs Benchmarks", fontsize=11, weight="bold")
     ax1.set_xlabel("False Positive Rate (FPR: Premature Wakeup Rate)", fontsize=10)
     ax1.set_ylabel("True Positive Rate (TPR: Ready-on-Return Rate)", fontsize=10)
     ax1.set_xlim(-0.02, 1.02)
     ax1.set_ylim(-0.02, 1.04)
     ax1.grid(True, alpha=0.3)
-    ax1.legend(loc="lower right", fontsize=8.5, framealpha=0.9)
+    ax1.legend(loc="lower right", fontsize=8.0, framealpha=0.9)
 
     # -------------------------------------------------------------
-    # Panel 2: Threshold θ Operating Trade-off (Comfort vs Energy Saving)
+    # Panel 2: Threshold θ Operating Trade-off (PSMP_Gen6)
     # -------------------------------------------------------------
     ax2 = axes[1]
-    sorted_ops = sorted(report.operating_points, key=lambda x: x.theta)
+    sorted_ops = sorted(target_ops, key=lambda x: x.theta)
     thetas = [op.theta for op in sorted_ops]
     comforts = [op.avg_comfort_score for op in sorted_ops]
     savings = [op.energy_saving_vs_always_on_pct for op in sorted_ops]
     ready_rates = [op.session_ready_success_rate for op in sorted_ops]
 
-    line1 = ax2.plot(thetas, comforts, "o-", color="#1f77b4", lw=2.4, label="EdgeJev: Avg Comfort Score (0-100)")
-    line2 = ax2.plot(thetas, ready_rates, "^--", color="#17becf", lw=1.8, label="EdgeJev: Ready Success Rate (%)")
+    line1 = ax2.plot(thetas, comforts, "o-", color="#1f77b4", lw=2.4, label=f"{LATEST_GEN_NAME}: Comfort Score (0-100)")
+    line2 = ax2.plot(thetas, ready_rates, "^--", color="#17becf", lw=1.8, label=f"{LATEST_GEN_NAME}: Ready Rate (%)")
 
     ax2_right = ax2.twinx()
-    line3 = ax2_right.plot(thetas, savings, "s-", color="#d62728", lw=2.4, label="Power Saving vs Always-On (%)")
+    line3 = ax2_right.plot(thetas, savings, "s-", color="#d62728", lw=2.4, label=f"{LATEST_GEN_NAME}: Power Saving Rate (%)")
 
-    # Youden J 最適点
+    # Youden J 最適動作点
     best_op = max(sorted_ops, key=lambda x: x.youden_j) if sorted_ops else None
     if best_op:
-        ax2.axvline(best_op.theta, color="#2ca02c", linestyle=":", lw=1.8, label=f"Optimal θ*={best_op.theta:.2f}")
+        ax2.axvline(best_op.theta, color="#2ca02c", linestyle=":", lw=2.0, label=f"Optimal θ* = {best_op.theta:.2f}")
         ax2.text(
-            best_op.theta,
-            20,
-            f" Optimal θ*={best_op.theta:.2f}\n (TPR={best_op.tpr_sensitivity:.1%})",
+            best_op.theta + 0.02,
+            25,
+            f" Optimal θ* = {best_op.theta:.2f}\n TPR = {best_op.tpr_sensitivity:.1%}\n Saving = {best_op.energy_saving_vs_always_on_pct:.1f}%",
             color="#2ca02c",
             fontsize=8.5,
             weight="bold",
+            bbox=dict(boxstyle="round,pad=0.2", facecolor="white", alpha=0.85, edgecolor="#2ca02c"),
         )
 
-    ax2.set_title("2. Operating Point Trade-off: Comfort vs Power Saving", fontsize=11, weight="bold")
+    ax2.set_title(f"2. {LATEST_GEN_NAME}: Comfort vs Power Saving Trade-off", fontsize=11, weight="bold")
     ax2.set_xlabel("Decision Threshold θ", fontsize=10)
     ax2.set_ylabel("Comfort / Ready Rate (%)", fontsize=10, color="#1f77b4")
-    ax2_right.set_ylabel("Energy Saving Rate (%)", fontsize=10, color="#d62728")
+    ax2_right.set_ylabel("Power Saving vs Always-On (%)", fontsize=10, color="#d62728")
     ax2.set_xlim(-0.02, 1.02)
     ax2.set_ylim(0, 105)
     ax2_right.set_ylim(0, 105)
@@ -208,12 +235,13 @@ def run_vehicle_roc_evaluation(
     if output_path is None:
         output_path = base_dir / "outputs" / f"roc_curve_{vehicle_id}.png"
 
-    print("=" * 70)
-    print(f"PSMP Vehicle-Specific ROC Curve Generator: Vehicle [{vehicle_id}]")
+    print("=" * 75)
+    print(f"PSMP Vehicle ROC Performance Evaluator: Vehicle [{vehicle_id}]")
+    print(f"Latest Engine : {LATEST_GEN_NAME} (Footprint Gen 6: ECDF Hazard + Edge Core)")
     print(f"Train Dataset : {train_csv.name} (Max {max_train_days} days)")
     print(f"Eval Dataset  : {eval_csv.name} (Max {max_eval_sessions} sessions)")
     print(f"Output Plot   : {output_path}")
-    print("=" * 70)
+    print("=" * 75)
 
     # 1. データロード
     print("\n[Step 1/4] Loading Trip & Parking Data for Vehicle...")
@@ -267,13 +295,13 @@ def run_vehicle_roc_evaluation(
     # 3. LightGBM 学習（任意）
     lgbm_engine = None
     if enable_lgbm:
-        print("\n[Step 3/4] Fitting LightGBM Benchmark Model...")
+        print("\n[Step 3/4] Fitting LightGBM Benchmark Model (Gen 2)...")
         try:
             lgbm_engine = LightGBMDecisionEngine(random_state=42)
             lgbm_engine.fit(train_records, phase1)
             print("  -> LightGBM trained successfully.")
         except Exception as e:
-            print(f"  -> [Warning] LightGBM training failed ({e}), continuing with EdgeJev only.")
+            print(f"  -> [Warning] LightGBM training failed ({e}), continuing without it.")
             lgbm_engine = None
     else:
         print("\n[Step 3/4] Skipping LightGBM benchmark as requested.")
@@ -301,12 +329,14 @@ def run_vehicle_roc_evaluation(
     print(f"\n[Success] ROC curve image saved to: {output_path}")
 
     # 6. CSV 保存（要求時）
+    target_ops = report.operating_points_gen6 if report.operating_points_gen6 else report.operating_points
     if csv_output_path:
         csv_output_path.parent.mkdir(parents=True, exist_ok=True)
         rows = []
-        for op in report.operating_points:
+        for op in target_ops:
             rows.append({
                 "vehicle_id": vehicle_id,
+                "strategy": op.model_name,
                 "theta": op.theta,
                 "tpr_sensitivity": op.tpr_sensitivity,
                 "fpr_false_alarm": op.fpr_false_alarm,
@@ -321,37 +351,39 @@ def run_vehicle_roc_evaluation(
         print(f"[Success] Operating points CSV saved to: {csv_output_path}")
 
     # 7. コンソール要約表示
-    best_op = max(report.operating_points, key=lambda x: x.youden_j) if report.operating_points else None
-    op_50 = next((op for op in report.operating_points if abs(op.theta - 0.50) < 1e-3), best_op)
+    best_op = max(target_ops, key=lambda x: x.youden_j) if target_ops else None
+    op_50 = next((op for op in target_ops if abs(op.theta - 0.50) < 1e-3), best_op)
 
-    print("\n" + "=" * 70)
+    print("\n" + "=" * 75)
     print(f"Summary for Vehicle [{vehicle_id}]:")
-    print(f"  - EdgeJev ROC-AUC : {report.roc_auc_jev:.4f} (Brier Score: {report.brier_score_jev:.4f})")
-    if lgbm_engine and report.roc_auc_lgbm > 0:
-        print(f"  - LightGBM ROC-AUC: {report.roc_auc_lgbm:.4f} (Brier Score: {report.brier_score_lgbm:.4f})")
-    print(f"  - Coarse Stat AUC : {report.roc_auc_stat_baseline:.4f}")
+    print(f"  ★ {LATEST_GEN_NAME} (Latest ECDF Core):")
+    print(f"      ROC-AUC           : {report.roc_auc_gen6:.4f} (Brier Score: {report.brier_score_gen6:.4f})")
     if best_op:
-        print(f"  - Optimal Threshold θ* (Youden J max): θ = {best_op.theta:.2f}")
-        print(f"      Sensitivity (TPR) : {best_op.tpr_sensitivity:.1%}")
-        print(f"      False Alarm (FPR) : {best_op.fpr_false_alarm:.1%}")
-        print(f"      Comfort Score     : {best_op.avg_comfort_score:.1f} / 100")
-        print(f"      Power Saving Rate : {best_op.energy_saving_vs_always_on_pct:.1f}%")
+        print(f"      Optimal Threshold : θ* = {best_op.theta:.2f} (Youden J = {best_op.youden_j:.2f})")
+        print(f"        Sensitivity(TPR): {best_op.tpr_sensitivity:.1%}")
+        print(f"        False Alarm(FPR): {best_op.fpr_false_alarm:.1%}")
+        print(f"        Comfort Score   : {best_op.avg_comfort_score:.1f} / 100 (Ready: {best_op.session_ready_success_rate:.1f}%)")
+        print(f"        Power Saving    : {best_op.energy_saving_vs_always_on_pct:.1f}%")
     if op_50 and op_50 != best_op:
-        print(f"  - Baseline Threshold θ = 0.50:")
-        print(f"      Sensitivity (TPR) : {op_50.tpr_sensitivity:.1%}")
-        print(f"      Power Saving Rate : {op_50.energy_saving_vs_always_on_pct:.1f}%")
-    print("=" * 70 + "\n")
+        print(f"      Baseline θ = 0.50 : TPR={op_50.tpr_sensitivity:.1%}, Power Saving={op_50.energy_saving_vs_always_on_pct:.1f}%")
+
+    print(f"\n  [Historical & Benchmark Comparisons]")
+    if lgbm_engine and report.roc_auc_lgbm > 0:
+        print(f"  - LightGBM (Gen 2 Benchmark) : ROC-AUC = {report.roc_auc_lgbm:.4f} (Brier = {report.brier_score_lgbm:.4f})")
+    print(f"  - Jev System-1 (Gen 1 Heuristic): ROC-AUC = {report.roc_auc_jev:.4f} (Brier = {report.brier_score_jev:.4f})")
+    print(f"  - Coarse POI Stat (Gen 0 Base) : ROC-AUC = {report.roc_auc_stat_baseline:.4f}")
+    print("=" * 75 + "\n")
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="PSMP: Generate ROC Curves and Trade-off Plots for a Specified Vehicle ID."
+        description=f"PSMP: Generate ROC Curves for Vehicle ID comparing {LATEST_GEN_NAME} vs Historical Benchmarks."
     )
     parser.add_argument(
         "--vehicle-id",
         "-v",
         type=str,
-        help="Target vehicle ID (e.g. A00001, B00001).",
+        help="Target vehicle ID (e.g. A00001, B00741).",
     )
     parser.add_argument(
         "--list-vehicles",

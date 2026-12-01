@@ -108,4 +108,6 @@ python tools/evaluations/plot_vehicle_ecdf.py -v A00001 -o outputs/ecdf_analysis
 python tools/evaluations/plot_vehicle_long_parking.py -v A00001 -o outputs/long_parking_A00001.png
 python tools/evaluations/export_vehicle_evaluation_sheet.py           # All 1,000 vehicles -> Excel
 python tools/evaluations/export_vehicle_evaluation_sheet.py -v A00001 # Single/multi vehicles -> Excel
+python tools/evaluations/plot_vehicle_strict_histograms.py           # All 1,000 vehicles -> Hist+ECDF PNGs
+python tools/evaluations/plot_vehicle_strict_histograms.py -v B00633 # Single/multi vehicles -> Hist+ECDF PNGs
 ```

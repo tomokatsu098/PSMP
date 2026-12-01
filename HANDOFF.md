@@ -340,6 +340,11 @@ pytest -v  # 全5件のユニットテストが全てPASSEDすることを確認
 - `tools/reporting/generate_report_pptx.py`: Slide 1〜3・6（残存 `18.00 h` 含む）を Gen 7 実測・二層評価へ統一して PPTX を再生成。
 - `tests/test_gen7_calibrated_policy.py` を追加し、全 19 テスト PASSED。
 
+### (3) Gen 7 カテゴリ別 厳密実測ヒストグラム & ECDF 可視化ツールの新設 (`tools/evaluations/plot_vehicle_strict_histograms.py`)
+- 単体〜複数〜全 1,000 台（`-v`, `--vehicles-file`, `--group`, `--mode`）に対応し、2 枚セットの PNG（① 5カテゴリ別 滞在時間ヒストグラム＋ECDF ＆ 厳密評価分布＋達成率 ECDF、② 要因①〜③ドリフト・低頻度・小分母 ＆ 省電力効率の 4 パネル診断）を自動生成。
+- 全 1,000 台（`outputs/strict_hist_all_1000_*.png`）および `B00633`（`outputs/strict_hist_B00633_*.png`）のサンプル画像を出力済み。
+- `tests/test_strict_histograms.py`（2テスト）を追加し、全 21 テスト PASSED。
+
 
 
 

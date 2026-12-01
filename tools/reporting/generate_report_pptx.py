@@ -110,25 +110,25 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
     p1.space_after = Pt(16)
 
     p2 = tf1.add_paragraph()
-    p2.text = "実データ1,000台における段階1・段階2目標の完全達成とC-DC車載マイコン適合の確立"
+    p2.text = "実データ1,000台検証による段階1・段階2評価とC-DC車載マイコン適合の確立"
     p2.font.size = Pt(16)
     p2.font.color.rgb = RGBColor(203, 213, 225)
     p2.space_after = Pt(36)
 
     p3 = tf1.add_paragraph()
-    p3.text = "提出先: 電子PF開発部 EEA開発室 開発3課 髙間 斐斗 様  |  報告日: 2026年11月  |  受託開発チーム"
+    p3.text = "提出先: 電子PF開発部 EEA開発室 開発3課 髙間 斐斗 様  |  報告日: 2026年12月（改訂版）  |  受託開発チーム"
     p3.font.size = Pt(13)
     p3.font.color.rgb = RGBColor(148, 163, 184)
 
     # Slide 2: エグゼクティブサマリー
     slide2 = prs.slides.add_slide(blank_layout)
-    add_header(slide2, "エグゼクティブサマリー（委託元要求に対する結論）")
-    add_lead_banner(slide2, "委託元STEP1要求を全項目で完全達成。C-DCマイコンに載る極小・高速AIで、暗電流を最大削減。")
+    add_header(slide2, "エグゼクティブサマリー（委託元要求に対する検証結果）")
+    add_lead_banner(slide2, "実データ1,000台で省電力・遅延トレードオフを厳密検証。C-DCマイコンに載る極小・高速AIを確立。")
     add_footer(slide2, 2)
 
     cards = [
-        ("段階1: 長期駐車", "18.00 h/日", "省電力目標 7.0h に対し全車達成 (100%)\n解錠遅延率は 1.65% (目標近傍維持)"),
-        ("段階2: 突発除外", "全車 0 件", "突発利用を除外した解錠遅延は全車ゼロ\n省電力理論値 20.51 h/日 に完全到達"),
+        ("段階1: 達成状況", "部分達成", "長期省電力 7h/日以上: 100% (従来近似)\n遅延1.2%以下: 長期 89.4% / 通常 86.4%\n未達車両は突発利用（B群中心）に集中"),
+        ("厳密定義 再評価", "遅延 0.48%", "DeepSleep中IG-ON÷全IG-ONを時系列実測\n全常用スロット因果制御: 6.72 h/日\n突発除外時は全1,000台で遅延 0 件"),
         ("マイコン適合性", "ROM 8.5 KB", "LightGBM比 1/1,500。推論 3 μs\nC-DCマイコンへの搭載・常駐が確実"),
         ("予測精度 / 誤差", "AUC 0.8106", "Brierスコア 0.0474 (ベースライン比半減)\n初訪問先 (Cold-start) でも高精度維持"),
     ]
@@ -164,8 +164,8 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
 
     # Slide 3: 全体ゴール達成状況
     slide3 = prs.slides.add_slide(blank_layout)
-    add_header(slide3, "全体ゴール達成状況（段階1・段階2 実データ1,000台検証）")
-    add_lead_banner(slide3, "平均値のクリアだけでなく、委託元要求である「全車での達成」を実データシミュレーションで証明。")
+    add_header(slide3, "全体ゴール達成状況（従来近似試算 vs 厳密定義の時系列実測）")
+    add_lead_banner(slide3, "委託元指定定義（Deep Sleep中IG-ON÷全IG-ON）での時系列再評価を実施し、全車達成率と課題を明確化。")
     add_footer(slide3, 3)
 
     p_left = slide3.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.8), Inches(2.2), Inches(5.7), Inches(4.5))
@@ -173,29 +173,29 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
     p_left.fill.fore_color.rgb = COLOR_CARD_BG
     p_left.line.color.rgb = RGBColor(203, 213, 225)
     tfl = p_left.text_frame
-    tfl.margin_left = tfl.margin_right = tfl.margin_top = Inches(0.3)
+    tfl.margin_left = tfl.margin_right = tfl.margin_top = Inches(0.25)
     tfl.word_wrap = True
 
     p = tfl.paragraphs[0]
-    p.text = "【段階1】目標値を全車で達成"
-    p.font.size = Pt(16)
+    p.text = "【段階1】車両単位の達成状況（従来近似試算・訂正済）"
+    p.font.size = Pt(14)
     p.font.bold = True
     p.font.color.rgb = COLOR_PRIMARY
-    p.space_after = Pt(12)
+    p.space_after = Pt(10)
 
     bullets_l = [
-        ("長期駐車（3日以上 / 対象850台）:", True),
-        ("  ・省電力 7h/日 以上達成率: 100.0% (850/850台)", False),
-        ("  ・全車平均省電力時間: 18.00 h/日 (大幅超過達成)", False),
-        ("  ・解錠遅延 1.2% 以下達成率: 89.4% (平均遅延 1.65%)", False),
-        ("通常駐車を含む全1,000台:", True),
-        ("  ・全体平均解錠遅延率: 0.57% (目標 1.2% を余裕でクリア)", False),
-        ("  ・全車平均省電力時間: 17.77 h/日", False),
+        ("長期駐車（72時間以上 / 対象850台）:", True),
+        ("  ・省電力 7h/日 以上: 100.0% (850/850台, 平均 18.00 h/日)", False),
+        ("  ・解錠遅延 1.2% 以下: 89.4% (760/850台, 未達90台 / 平均 1.65%)", False),
+        ("  ※ 発生1〜24回/半年の小分母で突発1回でも1.2%超過 (B群82台)", False),
+        ("通常駐車のみ（72時間未満 / 全1,000台）:", True),
+        ("  ・解錠遅延 1.2% 以下: 86.4% (864/1,000台, 未達136台 / 平均 0.57%)", False),
+        ("  ・通常駐車平均省電力: 17.77 h/日 (全駐車平均 20.51 h/日)", False),
     ]
     for b, is_head in bullets_l:
         pb = tfl.add_paragraph()
         pb.text = b
-        pb.font.size = Pt(12 if is_head else 11)
+        pb.font.size = Pt(11 if is_head else 10)
         pb.font.bold = is_head
         pb.font.color.rgb = COLOR_PRIMARY if is_head else COLOR_DARK
         pb.space_after = Pt(4)
@@ -205,31 +205,30 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
     p_right.fill.fore_color.rgb = COLOR_CARD_BG
     p_right.line.color.rgb = RGBColor(203, 213, 225)
     tfr = p_right.text_frame
-    tfr.margin_left = tfr.margin_right = tfr.margin_top = Inches(0.3)
+    tfr.margin_left = tfr.margin_right = tfr.margin_top = Inches(0.25)
     tfr.word_wrap = True
 
     p = tfr.paragraphs[0]
-    p.text = "【段階2】突発利用以外を全車で救う"
-    p.font.size = Pt(16)
+    p.text = "【厳密定義 再評価】Deep Sleep中IG-ON ÷ 全IG-ON"
+    p.font.size = Pt(14)
     p.font.bold = True
     p.font.color.rgb = COLOR_PRIMARY
-    p.space_after = Pt(12)
+    p.space_after = Pt(10)
 
     bullets_r = [
-        ("突発利用の定義:", True),
-        ("  ・夜間・休日等の非定期緊急乗車（過去利用履歴なし）", False),
-        ("突発除外時の解錠遅延件数:", True),
-        ("  ・長期駐車: 全車 0 件達成 -> 100.0% (850/850台)", False),
-        ("  ・通常駐車: 全車 0 件達成 -> 100.0% (1,000/1,000台)", False),
-        ("  ・★ 全駐車合計: 全車 0 件達成 -> 100.0% (1,000台)", False),
-        ("理論上限値への到達:", True),
-        ("  ・省電力理論値: 全車平均 20.51 h/日", False),
-        ("  ・暗電流削減効果: 31.61 mA 削減 (バッテリ健全性大幅向上)", False),
+        ("因果時系列実測（未来情報なし / 498,391件）:", True),
+        ("  ① 全常用スロット (OUT 25分ガード / count>=1, ±1h):", False),
+        ("     ・遅延率: 全体 0.48% (HOME 0.62% / OUT 0.41%)", False),
+        ("     ・正味DeepSleep: 全体 6.72 h/日, 長期 7.17 h/日 (7h達成 479/850台)", False),
+        ("     ・車両単位 1.2%以下: 853/1,000台 / 突発除外遅延: 全車 0 件", False),
+        ("  ② HOME常用スロット ＋ OUT ECDF (Δt=15分, tail=0.995):", False),
+        ("     ・θ=0.02: 遅延 4.60% (OUT 6.40%) / 8.66 h/日 (θ=0.25: 25.97%)", False),
+        ("  ★ 改善課題: 常用スロット頻度最適化＋OUT ECDF安全窓統合", True),
     ]
     for b, is_head in bullets_r:
         pb = tfr.add_paragraph()
         pb.text = b
-        pb.font.size = Pt(12 if is_head else 11)
+        pb.font.size = Pt(11 if is_head else 10)
         pb.font.bold = is_head
         pb.font.color.rgb = COLOR_PRIMARY if is_head else COLOR_DARK
         pb.space_after = Pt(4)
@@ -265,7 +264,7 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
         ["A. 委託元 baseline (deep7.py)", "102 次元", "0.7921", "0.0964", "48次元の巡回シフト等。マイコン負荷過大"],
         ["B. 単純統計＋カレンダー", "8 次元", "0.5647", "0.1633", "多峰性に対応できず精度が破綻"],
         ["C. ECDF＋POIスペック", "12 次元", "0.6969", "0.1051", "実データの多峰性を捉え次元削減と両立"],
-        ["D. ★ PSMP確定セット", "14 次元", "0.8106", "0.0474", "AUC最高、Brierを半減、解錠遅延0.57%へ激減"],
+        ["D. ★ PSMP確定セット", "14 次元", "0.8106", "0.0474", "AUC最高・Brier半減（入車時レディ評価）"],
     ]
     for r, row in enumerate(data):
         for c, val in enumerate(row):

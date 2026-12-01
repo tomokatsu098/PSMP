@@ -24,6 +24,7 @@ past_materials/*:com.dropbox.attrs
 # Logs & temp
 *.log
 .DS_Store
+~$*
 *.egg-info/
 build/
 dist/

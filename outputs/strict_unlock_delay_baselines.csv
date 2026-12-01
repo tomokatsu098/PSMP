@@ -1,0 +1,3 @@
+mode,total_micro_delay_pct,home_micro_delay_pct,out_micro_delay_pct,long_micro_delay_pct,norm_micro_delay_pct,total_macro_delay_pct,norm_macro_delay_pct,long_macro_delay_pct,total_sleep_h_per_day,norm_sleep_h_per_day,long_sleep_h_per_day,total_veh_pass_1_2pct,norm_veh_pass_1_2pct,long_sleep_pass_7h,long_miss_pass_1_2pct,long_both_pass,clean_total_delays
+HOME_ONLY_SLOT,0.1922,0.6167,0.0,1.7018,0.1748,0.2608,0.2346,1.2399,5.411,4.456,5.765,947,956,311,772,278,0
+ALL_SLOT_OUT25,0.4751,0.6167,0.411,2.0702,0.4567,0.6049,0.5819,1.6486,6.717,5.552,7.173,853,862,479,760,414,0

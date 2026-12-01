@@ -318,6 +318,11 @@ pytest -v  # 全5件のユニットテストが全てPASSEDすることを確認
   - 要因①（評価期間ドリフト: 同一時間帯3回以上リピート）、要因②（低頻度利用: 年間学習<700件）、要因③（長期小分母: 発生1〜24回で遅延1回のみ）を自動分類し、`outputs/strict_unlock_delay_factor_stratification.csv` および今後の未知パターン洗い出し用バックログ `outputs/strict_unlock_delay_unclassified_residuals.csv` を常時出力。
   - 例（`ALL_SLOT_OUT25`）: 通常1.2%以下 生実績 `86.2%` → ①②除外 `98.6%`（未分類残差 9台）、長期1.2%以下 生実績 `89.4%` → ①②③除外 `99.4%`（未分類残差 3台）。
 
+### (4) 車両別厳密評価 & Excel スプレッドシート出力ツールの新設 (`tools/evaluations/export_vehicle_evaluation_sheet.py`)
+- 全 1,000 台および任意の単体〜複数車両（`-v A00001 B00633`, `--vehicles-file`, `--group`）を指定して厳密評価を実行し、多シート Excel（`01_サマリー`, `02_全車評価一覧`, `03_未達車両_要因分解`, `04_モード別全車比較`, 少数指定時 `05_遅延エピソード明細`）を出力。
+- 全 1,000 台の評価結果を `outputs/psmp_all_vehicles_strict_evaluation.xlsx` / `.csv` に出力済み。
+- `tests/test_vehicle_evaluation_export.py`（2テスト）を追加し、全 16 テスト PASSED。
+
 
 
 

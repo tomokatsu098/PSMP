@@ -105,4 +105,6 @@ python tools/evaluations/plot_vehicle_roc.py --list-vehicles
 python tools/evaluations/plot_vehicle_roc.py -v A00001 -o outputs/roc_curve_A00001.png
 python tools/evaluations/plot_vehicle_ecdf.py -v A00001 -o outputs/ecdf_analysis_A00001.png
 python tools/evaluations/plot_vehicle_long_parking.py -v A00001 -o outputs/long_parking_A00001.png
+python tools/evaluations/export_vehicle_evaluation_sheet.py           # All 1,000 vehicles -> Excel
+python tools/evaluations/export_vehicle_evaluation_sheet.py -v A00001 # Single/multi vehicles -> Excel
 ```

@@ -25,6 +25,14 @@ extern "C" {
 #define PSMP_SOC_CRITICAL_THRESHOLD_PCT 20
 #define PSMP_SOC_LOW_THRESHOLD_PCT 30
 
+/* Gen 7: 43-Byte Per-Vehicle Calibrated Bitmap Constants */
+#define PSMP_GEN7_SLOTS_PER_WEEK 168
+#define PSMP_GEN7_BITMAP_BYTES 21
+#define PSMP_GEN7_RISK_FULL 0
+#define PSMP_GEN7_RISK_OUT_SUPPRESSED 1
+#define PSMP_GEN7_RISK_NORM_SLEEP_ONLY 2
+#define PSMP_GEN7_DEFAULT_LONG_SWITCH_MIN 1440 /* 24 hours */
+
 /**
  * @brief 車両省電力状態（4段階＋休眠）
  */
@@ -111,6 +119,36 @@ int psmp_evaluate_state_transition(
     const psmp_parking_context_t *ctx,
     const psmp_ecdf_table_t *table,
     uint16_t threshold_q15,
+    psmp_decision_result_t *result
+);
+
+/**
+ * @brief Gen 7 車両別 43-Byte キャリブレーション・ビットマップ構造体
+ *        normal_slots[21] (168bit) + long_slots[21] (168bit) + risk_mode (1B) = 43 Bytes
+ *        bit=1 -> Sleep(待受), bit=0 -> DeepSleep
+ */
+typedef struct {
+    uint8_t normal_slots[PSMP_GEN7_BITMAP_BYTES];
+    uint8_t long_slots[PSMP_GEN7_BITMAP_BYTES];
+    uint8_t risk_mode;
+} psmp_gen7_bitmap_t;
+
+/**
+ * @brief Gen 7 車両別 43-Byte ビットマップ O(1) 状態判定（安全弁＋24h長期切替統合）
+ * @param ctx 駐車コンテキスト
+ * @param bitmap 車両別 43-Byte ビットマップ
+ * @param cur_dow 現在曜日 (0=月..6=日)
+ * @param cur_hour 現在時刻 (0..23)
+ * @param long_switch_min 長期ビットマップ切替時間 [分] (既定 1440 = 24h)
+ * @param result 決定結果出力先
+ * @return 0: 正常終了, 負値: エラー
+ */
+int psmp_evaluate_gen7_bitmap(
+    const psmp_parking_context_t *ctx,
+    const psmp_gen7_bitmap_t *bitmap,
+    uint8_t cur_dow,
+    uint8_t cur_hour,
+    uint32_t long_switch_min,
     psmp_decision_result_t *result
 );
 

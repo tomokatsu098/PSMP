@@ -236,6 +236,111 @@ pub fn evaluate_state_transition<const N: usize>(
     }
 }
 
+/// Gen 7 車両別 43-Byte キャリブレーション・ビットマップ (`no_std`, ゼロアロケーション)
+pub const GEN7_RISK_FULL: u8 = 0;
+pub const GEN7_RISK_OUT_SUPPRESSED: u8 = 1;
+pub const GEN7_RISK_NORM_SLEEP_ONLY: u8 = 2;
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Gen7VehicleBitmap {
+    pub normal_slots: [u8; 21],
+    pub long_slots: [u8; 21],
+    pub risk_mode: u8,
+}
+
+impl Gen7VehicleBitmap {
+    #[inline]
+    pub fn is_sleep_slot(slots: &[u8; 21], dow: u8, hour: u8) -> bool {
+        let slot = ((dow % 7) as usize) * 24 + ((hour % 24) as usize);
+        ((slots[slot >> 3] >> (slot & 7)) & 1) != 0
+    }
+}
+
+/// Gen 7 車両別 43-Byte ビットマップ O(1) 判定エントリポイント
+pub fn evaluate_gen7_bitmap(
+    ctx: &ParkingContext,
+    bitmap: &Gen7VehicleBitmap,
+    cur_dow: u8,
+    cur_hour: u8,
+    long_switch_min: u32,
+) -> DecisionResult {
+    if ctx.current_soc_pct <= SOC_CRITICAL_THRESHOLD_PCT {
+        return DecisionResult {
+            recommended_state: PowerState::S4Dormant,
+            hazard_rate_q15: 0,
+            wake_timer_active: false,
+            next_wake_min: 0,
+            decision_reason: "GEN7_GUARD_CRITICAL_SOC_DORMANT",
+        };
+    }
+    if ctx.current_soc_pct <= SOC_LOW_THRESHOLD_PCT {
+        return DecisionResult {
+            recommended_state: PowerState::S3DeepSleepGuarded,
+            hazard_rate_q15: 0,
+            wake_timer_active: false,
+            next_wake_min: 0,
+            decision_reason: "GEN7_GUARD_LOW_SOC_DEEPSLEEP",
+        };
+    }
+    if !ctx.door_unlocked && ctx.minutes_since_wake >= RESLEEP_GUARD_TIMEOUT_MIN {
+        return DecisionResult {
+            recommended_state: PowerState::S2DeepSleep,
+            hazard_rate_q15: 0,
+            wake_timer_active: false,
+            next_wake_min: 0,
+            decision_reason: "GEN7_GUARD_RESLEEP_TIMEOUT",
+        };
+    }
+    if !ctx.is_home && ctx.elapsed_min <= QUICK_STAY_THRESHOLD_MIN {
+        return DecisionResult {
+            recommended_state: PowerState::S0ActiveReady,
+            hazard_rate_q15: 0,
+            wake_timer_active: false,
+            next_wake_min: 0,
+            decision_reason: "GEN7_OUT_25M_GUARD_SLEEP",
+        };
+    }
+
+    if ctx.elapsed_min <= long_switch_min {
+        if bitmap.risk_mode == GEN7_RISK_NORM_SLEEP_ONLY {
+            return DecisionResult {
+                recommended_state: PowerState::S0ActiveReady,
+                hazard_rate_q15: 0,
+                wake_timer_active: false,
+                next_wake_min: 0,
+                decision_reason: "GEN7_RISK_GUARD_NORM_SLEEP",
+            };
+        }
+        if bitmap.risk_mode == GEN7_RISK_OUT_SUPPRESSED && !ctx.is_home {
+            return DecisionResult {
+                recommended_state: PowerState::S0ActiveReady,
+                hazard_rate_q15: 0,
+                wake_timer_active: false,
+                next_wake_min: 0,
+                decision_reason: "GEN7_RISK_GUARD_OUT_SLEEP",
+            };
+        }
+        let sleep = Gen7VehicleBitmap::is_sleep_slot(&bitmap.normal_slots, cur_dow, cur_hour);
+        return DecisionResult {
+            recommended_state: if sleep { PowerState::S0ActiveReady } else { PowerState::S2DeepSleep },
+            hazard_rate_q15: 0,
+            wake_timer_active: false,
+            next_wake_min: 0,
+            decision_reason: if sleep { "GEN7_NORM_SLOT_SLEEP" } else { "GEN7_NORM_NON_SLOT_DEEPSLEEP" },
+        };
+    }
+
+    let sleep = Gen7VehicleBitmap::is_sleep_slot(&bitmap.long_slots, cur_dow, cur_hour);
+    DecisionResult {
+        recommended_state: if sleep { PowerState::S0ActiveReady } else { PowerState::S2DeepSleep },
+        hazard_rate_q15: 0,
+        wake_timer_active: false,
+        next_wake_min: 0,
+        decision_reason: if sleep { "GEN7_LONG_SLOT_SLEEP" } else { "GEN7_LONG_NON_SLOT_DEEPSLEEP" },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,5 +407,38 @@ mod tests {
         ctx.elapsed_min = 15;
         let res = evaluate_state_transition(&ctx, Some(&table), threshold_q15);
         assert_eq!(res.recommended_state, PowerState::S0ActiveReady);
+    }
+
+    #[test]
+    fn test_gen7_43byte_bitmap() {
+        assert_eq!(core::mem::size_of::<Gen7VehicleBitmap>(), 43);
+        let mut bm = Gen7VehicleBitmap {
+            normal_slots: [0u8; 21],
+            long_slots: [0u8; 21],
+            risk_mode: GEN7_RISK_FULL,
+        };
+        bm.normal_slots[8 >> 3] |= 1 << (8 & 7);
+        bm.long_slots[8 >> 3] |= 1 << (8 & 7);
+
+        let mut ctx = ParkingContext {
+            elapsed_min: 60,
+            category: PoiCategory::HomeOvernight,
+            current_soc_pct: 80,
+            ambient_temp_c: 20,
+            is_home: true,
+            is_spontaneous_slot: false,
+            minutes_since_wake: 0,
+            door_unlocked: false,
+        };
+
+        assert_eq!(evaluate_gen7_bitmap(&ctx, &bm, 0, 8, 1440).recommended_state, PowerState::S0ActiveReady);
+        assert_eq!(evaluate_gen7_bitmap(&ctx, &bm, 1, 3, 1440).recommended_state, PowerState::S2DeepSleep);
+
+        bm.risk_mode = GEN7_RISK_OUT_SUPPRESSED;
+        ctx.is_home = false;
+        ctx.elapsed_min = 120;
+        assert_eq!(evaluate_gen7_bitmap(&ctx, &bm, 1, 3, 1440).recommended_state, PowerState::S0ActiveReady);
+        ctx.elapsed_min = 1500;
+        assert_eq!(evaluate_gen7_bitmap(&ctx, &bm, 1, 3, 1440).recommended_state, PowerState::S2DeepSleep);
     }
 }

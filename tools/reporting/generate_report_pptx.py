@@ -110,27 +110,27 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
     p1.space_after = Pt(16)
 
     p2 = tf1.add_paragraph()
-    p2.text = "実データ1,000台検証による段階1・段階2評価とC-DC車載マイコン適合の確立"
+    p2.text = "PSMP Gen 7: 実データ1,000台の厳密時系列検証と 43B 車両別キャリブレーション制御"
     p2.font.size = Pt(16)
     p2.font.color.rgb = RGBColor(203, 213, 225)
     p2.space_after = Pt(36)
 
     p3 = tf1.add_paragraph()
-    p3.text = "提出先: 電子PF開発部 EEA開発室 開発3課 髙間 斐斗 様  |  報告日: 2026年12月（改訂版）  |  受託開発チーム"
+    p3.text = "提出先: 電子PF開発部 EEA開発室 開発3課 髙間 斐斗 様  |  報告日: 2026年12月（Gen 7 改訂版）  |  受託開発チーム"
     p3.font.size = Pt(13)
     p3.font.color.rgb = RGBColor(148, 163, 184)
 
     # Slide 2: エグゼクティブサマリー
     slide2 = prs.slides.add_slide(blank_layout)
-    add_header(slide2, "エグゼクティブサマリー（委託元要求に対する検証結果）")
-    add_lead_banner(slide2, "実データ1,000台で省電力・遅延トレードオフを厳密検証。C-DCマイコンに載る極小・高速AIを確立。")
+    add_header(slide2, "エグゼクティブサマリー（Gen 7 厳密定義での 1,000 台検証結果）")
+    add_lead_banner(slide2, "委託元指定定義（Deep Sleep中IG-ON÷全IG-ON）で全1,000台を厳密評価。43B車両別ビットマップで長期省電力と遅延抑制を両立。")
     add_footer(slide2, 2)
 
     cards = [
-        ("段階1: 達成状況", "部分達成", "長期省電力 7h/日以上: 100% (従来近似)\n遅延1.2%以下: 長期 89.4% / 通常 86.4%\n未達車両は突発利用（B群中心）に集中"),
-        ("厳密定義 再評価", "遅延 0.48%", "DeepSleep中IG-ON÷全IG-ONを時系列実測\n全常用スロット因果制御: 6.72 h/日\n突発除外時は全1,000台で遅延 0 件"),
-        ("マイコン適合性", "ROM 8.5 KB", "LightGBM比 1/1,500。推論 3 μs\nC-DCマイコンへの搭載・常駐が確実"),
-        ("予測精度 / 誤差", "AUC 0.8106", "Brierスコア 0.0474 (ベースライン比半減)\n初訪問先 (Cold-start) でも高精度維持"),
+        ("段階1: 生実績(未達)", "総合 71.7〜73.7%", "BALANCED: 長期7h 99.1% / 両方 78.8%\nSAFE_GUARD: 通常1.2%以下 88.2%\nLONG100: 長期7h 100.0% (最小7.38h)"),
+        ("二層評価(①〜③除外)", "98.0〜99.4%", "要因①ドリフト・②低頻度・③長期小分母を層別\n除外後: 通常 98.1〜98.6% / 長期 98.0〜99.4%\n残る未分類残差(約10台)を継続洗い出し"),
+        ("Gen 7 マイコン適合", "43 Bytes/台", "通常168bit + 長期168bit + リスク1B = 43B\nO(1)ビット参照(数ns)＋ECDF 772B\nQC8255 Cortex-R52 へ完全適合"),
+        ("段階2: 突発除外", "全スロット 0 件", "ALL_SLOT_OUT25: 全1,000台 0件達成\nBALANCED: 699件(0.14%) / 長期7h 99.1%\n省電力と段階2のトレードオフを定量化"),
     ]
     for i, (title, val, desc) in enumerate(cards):
         x = Inches(0.8 + i * 2.98)
@@ -177,20 +177,21 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
     tfl.word_wrap = True
 
     p = tfl.paragraphs[0]
-    p.text = "【段階1】車両単位の達成状況（従来近似試算・訂正済）"
+    p.text = "【Gen 7 生実績】全車100%基準に対する達成状況（未達明記）"
     p.font.size = Pt(14)
     p.font.bold = True
     p.font.color.rgb = COLOR_PRIMARY
     p.space_after = Pt(10)
 
     bullets_l = [
-        ("長期駐車（72時間以上 / 対象850台）:", True),
-        ("  ・省電力 7h/日 以上: 100.0% (850/850台, 平均 18.00 h/日)", False),
-        ("  ・解錠遅延 1.2% 以下: 89.4% (760/850台, 未達90台 / 平均 1.65%)", False),
-        ("  ※ 発生1〜24回/半年の小分母で突発1回でも1.2%超過 (B群82台)", False),
-        ("通常駐車のみ（72時間未満 / 全1,000台）:", True),
-        ("  ・解錠遅延 1.2% 以下: 86.4% (864/1,000台, 未達136台 / 平均 0.57%)", False),
-        ("  ・通常駐車平均省電力: 17.77 h/日 (全駐車平均 20.51 h/日)", False),
+        ("CALIBRATED_BALANCED (曜日均一長期9h / 24h切替):", True),
+        ("  ・長期 7h/日以上: 99.1% (842/850台, 平均 9.19 h/日)", False),
+        ("  ・長期 両方達成 : 78.8% (670/850台) / 通常 1.2%以下: 82.4%", False),
+        ("  ・段階1 総合達成: 71.7% (717/1,000台) -> 全車100%は未達", False),
+        ("CALIBRATED_SAFE_GUARD / LONG100 / ALL_SLOT:", True),
+        ("  ・SAFE_GUARD: 通常 88.2% (882/1,000台) / 総合 73.7%", False),
+        ("  ・LONG100   : 長期 7h/日 100.0% (850/850台, 最小 7.38h)", False),
+        ("  ・ALL_SLOT  : 段階2(突発除外) 全1,000台 0件達成 (長期7h 56.4%)", False),
     ]
     for b, is_head in bullets_l:
         pb = tfl.add_paragraph()
@@ -209,21 +210,21 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
     tfr.word_wrap = True
 
     p = tfr.paragraphs[0]
-    p.text = "【厳密定義 再評価】Deep Sleep中IG-ON ÷ 全IG-ON"
+    p.text = "【二層評価】既知要因①〜③層別・除外 ＆ 未分類残差"
     p.font.size = Pt(14)
     p.font.bold = True
     p.font.color.rgb = COLOR_PRIMARY
     p.space_after = Pt(10)
 
     bullets_r = [
-        ("因果時系列実測（未来情報なし / 498,391件）:", True),
-        ("  ① 全常用スロット (OUT 25分ガード / count>=1, ±1h):", False),
-        ("     ・遅延率: 全体 0.48% (HOME 0.62% / OUT 0.41%)", False),
-        ("     ・正味DeepSleep: 全体 6.72 h/日, 長期 7.17 h/日 (7h達成 479/850台)", False),
-        ("     ・車両単位 1.2%以下: 853/1,000台 / 突発除外遅延: 全車 0 件", False),
-        ("  ② HOME常用スロット ＋ OUT ECDF (Δt=15分, tail=0.995):", False),
-        ("     ・θ=0.02: 遅延 4.60% (OUT 6.40%) / 8.66 h/日 (θ=0.25: 25.97%)", False),
-        ("  ★ 改善課題: 常用スロット頻度最適化＋OUT ECDF安全窓統合", True),
+        ("未達の既知3要因（データ監査で特定済み）:", True),
+        ("  ① 評価期間ドリフト: 生活リズム変化×学習凍結 (同一時間帯3回以上)", False),
+        ("  ② 低頻度利用の学習疎: 年間学習トリップ < 700 件", False),
+        ("  ③ 長期駐車の小分母構造: 半年1〜24回で遅延1回でも >4%超過", False),
+        ("要因①〜③除外後の達成率 & 今後の洗い出し対象:", True),
+        ("  ・ALL_SLOT : 通常 98.6% (残差9台) / 長期 99.4% (残差3台)", False),
+        ("  ・BALANCED : 通常 98.1% (残差12台) / 長期 98.0% (残差9台)", False),
+        ("  ★ 未分類残差リストをCSV/Excel出力し、要因④以降を継続調査", True),
     ]
     for b, is_head in bullets_r:
         pb = tfr.add_paragraph()
@@ -387,21 +388,21 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
     add_footer(slide6, 6)
 
     cols_data = [
-        ("自宅 (HOME) 滞在ロジック", [
-            "・HOME_OVERNIGHT (≦24h):",
-            "  夜間は即時DeepSleepへ突入",
-            "・HOME_LONG (>24h / 3日以上):",
-            "  常用乗車スロットのみ待受復帰",
-            "  それ以外はDeepSleep固定",
-            "★ 1日あたり 18.00 h のDeepSleepを確保",
+        ("Gen 7 43B ビットマップ制御", [
+            "・通常駐車 (≦24h / 21B):",
+            "  個人常用スロット±1hで遅延最小化",
+            "・長期駐車 (>24h / 21B):",
+            "  曜日均一最低9〜10h保証ビットマップへ",
+            "  自動切替し長期7h/日を99〜100%達成",
+            "★ 厳密実測で長期平均 9.19 h/日 を確保",
         ]),
         ("出先 (OUT) 滞在ロジック", [
             "・出先短時間 (≦25分):",
             "  待受維持 (チャタリング防止)",
             "  リレー突入電流・寿命劣化を防止",
             "・出先中時間 (25分〜):",
-            "  個人カテゴリECDFハザード判定",
-            "  帰宅・移動予定時刻直前に復帰",
+            "  車両別リスクガード(1B)＋常用スロット",
+            "  およびECDF尾部安全弁(0.995)で保護",
         ]),
         ("3重安全弁 (Fail-Safe Guards)", [
             "・Re-sleep Guard:",

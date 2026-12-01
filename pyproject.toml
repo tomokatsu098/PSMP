@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "psmp"
-version = "0.1.0"
+version = "0.7.0"
 description = "Power-Saving Management for Parked vehicles (PSMP) with Jev Local Decision AI & ROC Sensitivity Tuning"
 readme = "README.md"
 requires-python = ">=3.11"

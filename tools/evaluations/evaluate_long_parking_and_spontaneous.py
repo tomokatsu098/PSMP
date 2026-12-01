@@ -1,11 +1,11 @@
 """
-委託元クライテリア検証スクリプト:
-  - 段階1: 全車で目標達成
-    - 長期駐車（3日以上）: 省電力 7h/日以上 かつ 解錠遅延 1.2%以下 (全車)
-    - それ以外（通常駐車）: 解錠遅延 1.2%以下で省電力を最大化 (全車)
-  - 段階2: 突発利用以外を全車で救う
-    - 突発利用の定量的定義
-    - 突発除外時の遅延: 全車0件、省電力時間は理論上限値に到達
+[DEPRECATED / Gen 5-6 旧近似アーカイブ] 委託元クライテリア検証スクリプト:
+  ※ 本スクリプトは旧解析近似（min(6.0, ...) クリップ、park_h - 1.5 / park_h - 0.35、
+    is_miss = is_spontaneous）による参考試算用です。
+  ※ 最新の Gen 7 厳密定義（Deep Sleep中IG-ON回数 ÷ 全IG-ON回数、未来情報なし）の
+    評価には以下を使用してください:
+      - tools/evaluations/evaluate_strict_unlock_delay.py
+      - tools/evaluations/export_vehicle_evaluation_sheet.py
 """
 import os
 import sys

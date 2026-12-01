@@ -35,7 +35,7 @@ PSMP/
 │   ├── reporting/                 #   - Automated PowerPoint presentation generator
 │   └── post_trip/                 #   - Post-trip feedback & ROC sensitivity tuning (Phase 4)
 │
-├── footprints/                    # 📜 Evolution History & Pedagogical Archives (Gen 0 - Gen 6)
+├── footprints/                    # 📜 Evolution History & Pedagogical Archives (Gen 0 - Gen 7)
 │   ├── README.md                  #   - Algorithm evolution history
 │   ├── gen0_baseline/             #   - Baseline heuristic
 │   ├── gen1_gaussian/             #   - Gaussian model (Lesson: Multimodality failure)
@@ -43,7 +43,8 @@ PSMP/
 │   ├── gen3_ecdf_multimodal/      #   - ECDF Survival Function (Kaplan-Meier hazard)
 │   ├── gen4_coldstart/            #   - Cold-start hybrid anchor strategy
 │   ├── gen5_powertrain/           #   - Powertrain safety guards (BEV/PHEV/HEV/ICE)
-│   └── gen6_embedded_edge/        #   - QC8255 Cortex-R52 C99 / Rust no_std edge implementation
+│   ├── gen6_embedded_edge/        #   - QC8255 Cortex-R52 C99 / Rust no_std edge implementation
+│   └── gen7_calibrated_strict/    #   - Gen 7: 43B calibrated bitmap, strict causal eval & 2-tier reporting
 │
 ├── tests/                         # Pytest test suite (8 tests)
 ├── data/                          # Compressed dataset files (.csv.gz)

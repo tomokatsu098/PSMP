@@ -323,6 +323,23 @@ pytest -v  # 全5件のユニットテストが全てPASSEDすることを確認
 - 全 1,000 台の評価結果を `outputs/psmp_all_vehicles_strict_evaluation.xlsx` / `.csv` に出力済み。
 - `tests/test_vehicle_evaluation_export.py`（2テスト）を追加し、全 16 テスト PASSED。
 
+---
+
+## 12. okuya-x1c での作業実績（2026-12-02: Gen 7 正式バージョンアップ & 全レイヤー統一移行）
+
+### (1) バージョン基盤・コア単一実装化 (`v0.7.0` / `Gen 7`)
+- `pyproject.toml` (`0.7.0`)、`psmp/__init__.py` (`LATEST_ALGO_GEN = "Gen 7"`)、`footprints/gen7_calibrated_strict/README.md` を新設。
+- `app/core/python/psmp/calibrated_policy.py` を Gen 7 の Single Source of Truth として新設（43-Byte バイナリパック/アンパック、O(1) 状態判定、厳密時系列積算、5モード学習）。
+- `app/core/embedded/c/` (`psmp_gen7_bitmap_t`, `psmp_evaluate_gen7_bitmap`) および `app/core/embedded/rust/` (`Gen7VehicleBitmap`, `evaluate_gen7_bitmap`) へ 43-Byte ビットマップ O(1) 判定とテストを追加。
+
+### (2) 旧近似ロジック残存ツール・UI・報告資料の Gen 7 完全統一
+- `tools/evaluations/plot_vehicle_long_parking.py`: 旧近似（`min(6.0,...)`, `park_h-1.5`, `park_h-0.35`）を完全廃止し、`psmp.calibrated_policy` による Gen 7 厳密時系列評価へ刷新（A00001〜A00003 の画像を再生成）。
+- `app/ui/app.py` (Tab 5): 旧 CSV (`criteria_step1_and_step2_evaluation.csv`) 参照を廃止し、Gen 7 厳密評価 CSV（全車評価・5モード比較・二層評価）を表示するよう刷新。
+- `tools/evaluations/plot_vehicle_roc.py` / `plot_vehicle_ecdf.py`: 凡例・世代名を `Gen 7` へ統一。
+- `tools/evaluations/evaluate_long_parking_and_spontaneous.py`: 旧近似アーカイブである旨の非推奨注記を明記。
+- `tools/reporting/generate_report_pptx.py`: Slide 1〜3・6（残存 `18.00 h` 含む）を Gen 7 実測・二層評価へ統一して PPTX を再生成。
+- `tests/test_gen7_calibrated_policy.py` を追加し、全 19 テスト PASSED。
+
 
 
 

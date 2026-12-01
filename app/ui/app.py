@@ -678,48 +678,80 @@ def main():
 
         st.divider()
 
-        # 3. 1,000台全車検証ダッシュボード
-        st.subheader("3. 📊 1,000台 × 548日実データ 全車検証ダッシュボード")
+        # 3. 1,000台全車検証ダッシュボード (Gen 7 厳密定義)
+        st.subheader("3. 📊 Gen 7 1,000台 × 548日実データ 厳密時系列検証ダッシュボード")
+        st.caption("委託元指定定義: 解錠遅延率 = Deep Sleep中IG-ON回数 ÷ 全IG-ON回数 / 省電力 = 正味Deep Sleep時間（未来情報なし）")
         base_outputs_dir = Path(__file__).resolve().parents[2] / "outputs"
-        eval_csv_path = base_outputs_dir / "criteria_step1_and_step2_evaluation.csv"
-        if not eval_csv_path.exists():
-            eval_csv_path = Path(__file__).resolve().parent / "outputs" / "criteria_step1_and_step2_evaluation.csv"
-        if eval_csv_path.exists():
-            df_eval = pd.read_csv(eval_csv_path)
+        gen7_veh_csv = base_outputs_dir / "psmp_all_vehicles_strict_evaluation.csv"
+        gen7_base_csv = base_outputs_dir / "strict_unlock_delay_baselines.csv"
+        gen7_strat_csv = base_outputs_dir / "strict_unlock_delay_factor_stratification.csv"
+
+        if gen7_veh_csv.exists():
+            df_eval = pd.read_csv(gen7_veh_csv)
+            long_targets = df_eval[df_eval["長期件数"] > 0]
 
             col_k1, col_k2, col_k3, col_k4 = st.columns(4)
-            long_targets = df_eval[df_eval["long_episodes"] > 0]
-            long_achieve_rate = (long_targets["long_sleep_per_day"] >= 7.0).mean() * 100.0
-            col_k1.metric("長期駐車 7h/日 達成率", f"{long_achieve_rate:.1f} %", f"対象 {len(long_targets)} 台中 {len(long_targets)} 台 (100%)")
-            col_k2.metric("長期駐車 平均省電力", f"{long_targets['long_sleep_per_day'].mean():.2f} h/日", "目標 7.0 h/日 を大幅超過")
-            
-            clean_achieve_rate = (df_eval["total_miss_count_clean"] == 0).mean() * 100.0
-            col_k3.metric("段階2 突発除外遅延0件", f"{clean_achieve_rate:.1f} %", "全1,000台中 1,000台達成 (100%)")
-            col_k4.metric("突発除外時 省電力理論値", f"{df_eval['total_sleep_per_day'].mean():.2f} h/日", "暗電流 31.61 mA 削減")
+            long_7h_cnt = int((long_targets["段階1_長期7h判定"] == "PASS").sum())
+            long_both_cnt = int((long_targets["段階1_長期両方判定"] == "PASS").sum())
+            norm_pass_cnt = int((df_eval["段階1_通常遅延判定"] == "PASS").sum())
+            st1_all_cnt = int((df_eval["段階1_総合判定"] == "PASS").sum())
+            st2_pass_cnt = int((df_eval["段階2_判定"] == "PASS").sum())
 
-            # グラフ描画
+            col_k1.metric(
+                "段階1: 長期 7h/日達成",
+                f"{long_7h_cnt / max(1, len(long_targets)) * 100:.1f} %",
+                f"{long_7h_cnt}/{len(long_targets)} 台 (平均 {long_targets['長期省電力(h/日)'].mean():.2f} h/日)",
+            )
+            col_k2.metric(
+                "段階1: 長期両方達成",
+                f"{long_both_cnt / max(1, len(long_targets)) * 100:.1f} %",
+                f"{long_both_cnt}/{len(long_targets)} 台 (全車100%未達)",
+            )
+            col_k3.metric(
+                "段階1: 通常遅延 <=1.2%",
+                f"{norm_pass_cnt / len(df_eval) * 100:.1f} %",
+                f"{norm_pass_cnt}/{len(df_eval)} 台 (総合達成 {st1_all_cnt} 台)",
+            )
+            col_k4.metric(
+                "段階2: 突発除外 0件達成",
+                f"{st2_pass_cnt / len(df_eval) * 100:.1f} %",
+                f"{st2_pass_cnt}/{len(df_eval)} 台 (BALANCED / 43B Bitmap)",
+            )
+
             fig_eval = make_subplots(
-                rows=1, cols=2,
+                rows=1,
+                cols=2,
                 subplot_titles=(
-                    "長期駐車（3日以上）における省電力時間分布 [h/台日] (目標: ≧7.0h)",
-                    "突発除外時の解錠遅延件数分布 (段階2目標: 全車0件)"
-                )
+                    "Gen 7 長期駐車（≧72h）正味Deep Sleep分布 [h/台日] (目標: ≧7.0h)",
+                    "Gen 7 通常駐車 解錠遅延率分布 [%] (目標: ≦1.2%)",
+                ),
             )
             fig_eval.add_trace(
-                go.Histogram(x=long_targets["long_sleep_per_day"], nbinsx=25, name="長期省電力時間 (h/日)", marker_color="#0284c7"),
-                row=1, col=1
+                go.Histogram(x=long_targets["長期省電力(h/日)"], nbinsx=25, name="長期正味DeepSleep (h/日)", marker_color="#0284c7"),
+                row=1,
+                col=1,
             )
-            fig_eval.add_vline(x=7.0, line_dash="dash", line_color="red", annotation_text="委託元目標 7.0h", row=1, col=1)
+            fig_eval.add_vline(x=7.0, line_dash="dash", line_color="red", annotation_text="目標 7.0h", row=1, col=1)
 
             fig_eval.add_trace(
-                go.Histogram(x=df_eval["total_miss_count_clean"], nbinsx=10, name="突発除外後遅延件数", marker_color="#10b981"),
-                row=1, col=2
+                go.Histogram(x=df_eval["通常遅延率(%)"], nbinsx=25, name="通常解錠遅延率 (%)", marker_color="#f59e0b"),
+                row=1,
+                col=2,
             )
+            fig_eval.add_vline(x=1.2, line_dash="dash", line_color="red", annotation_text="目標 1.2%", row=1, col=2)
             fig_eval.update_layout(height=380, margin=dict(l=40, r=40, t=40, b=40), showlegend=False)
             st.plotly_chart(fig_eval, use_container_width=True)
 
-            with st.expander("🔍 1,000台全車評価データテーブルを表示"):
+            if gen7_base_csv.exists():
+                with st.expander("📊 Gen 7 全5制御モード横断比較（生実績）"):
+                    st.dataframe(pd.read_csv(gen7_base_csv), use_container_width=True)
+            if gen7_strat_csv.exists():
+                with st.expander("🔍 二層評価: 全体（生実績）vs 要因①〜③層別・除外 ＆ 未分類残差"):
+                    st.dataframe(pd.read_csv(gen7_strat_csv), use_container_width=True)
+            with st.expander("📋 Gen 7 1,000台全車評価一覧テーブル"):
                 st.dataframe(df_eval, use_container_width=True)
+        else:
+            st.warning("Gen 7 全車評価データ (`outputs/psmp_all_vehicles_strict_evaluation.csv`) が未生成です。`python tools/evaluations/export_vehicle_evaluation_sheet.py --csv` を実行してください。")
 
 
 if __name__ == "__main__":

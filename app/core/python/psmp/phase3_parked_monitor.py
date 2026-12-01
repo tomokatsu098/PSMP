@@ -308,7 +308,7 @@ class Phase3ParkedMonitor:
                     current_policy = PowerPolicyMode.HOME_RANGE_GUARD
                     eff_theta = min(0.92, base_theta + 0.25)
 
-            elif control_strategy in ("psmp_gen6", "psmp_latest"):
+            elif control_strategy in ("psmp_gen7", "psmp_gen6", "psmp_latest"):
                 active_prob_hvac = cond_prob_hvac
                 is_harsh_weather = (state.ambient_temp_c >= 31.0) or (state.ambient_temp_c <= 5.0)
                 if (event.has_passengers or is_harsh_weather) and (soc_margin >= 6.0 or profile.allow_enroute_charging):

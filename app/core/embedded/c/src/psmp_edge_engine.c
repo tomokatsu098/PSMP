@@ -163,3 +163,84 @@ int psmp_evaluate_state_transition(
 
     return 0;
 }
+
+static bool gen7_bitmap_is_sleep(const uint8_t slots[PSMP_GEN7_BITMAP_BYTES], uint8_t dow, uint8_t hour) {
+    uint16_t slot = (uint16_t)(dow % 7U) * 24U + (uint16_t)(hour % 24U);
+    return ((slots[slot >> 3U] >> (slot & 7U)) & 1U) != 0U;
+}
+
+int psmp_evaluate_gen7_bitmap(
+    const psmp_parking_context_t *ctx,
+    const psmp_gen7_bitmap_t *bitmap,
+    uint8_t cur_dow,
+    uint8_t cur_hour,
+    uint32_t long_switch_min,
+    psmp_decision_result_t *result
+) {
+    if (!ctx || !bitmap || !result) {
+        return -1;
+    }
+
+    result->recommended_state = PSMP_STATE_S2_DEEPSLEEP;
+    result->hazard_rate_q15 = 0;
+    result->wake_timer_active = false;
+    result->next_wake_min = 0;
+    result->decision_reason = "GEN7_DEFAULT_DEEPSLEEP";
+
+    /* Guard 1: SoC 安全弁 */
+    if (ctx->current_soc_pct <= PSMP_SOC_CRITICAL_THRESHOLD_PCT) {
+        result->recommended_state = PSMP_STATE_S4_DORMANT;
+        result->decision_reason = "GEN7_GUARD_CRITICAL_SOC_DORMANT";
+        return 0;
+    }
+    if (ctx->current_soc_pct <= PSMP_SOC_LOW_THRESHOLD_PCT) {
+        result->recommended_state = PSMP_STATE_S3_DEEPSLEEP_GUARDED;
+        result->decision_reason = "GEN7_GUARD_LOW_SOC_DEEPSLEEP";
+        return 0;
+    }
+
+    /* Guard 2: Re-sleep 安全弁 */
+    if (!ctx->door_unlocked && ctx->minutes_since_wake >= PSMP_RESLEEP_GUARD_TIMEOUT_MIN) {
+        result->recommended_state = PSMP_STATE_S2_DEEPSLEEP;
+        result->decision_reason = "GEN7_GUARD_RESLEEP_TIMEOUT";
+        return 0;
+    }
+
+    /* Guard 3: 外出先 25分チャタリング防止 */
+    if (!ctx->is_home && ctx->elapsed_min <= PSMP_QUICK_STAY_THRESHOLD_MIN) {
+        result->recommended_state = PSMP_STATE_S0_ACTIVE_READY;
+        result->decision_reason = "GEN7_OUT_25M_GUARD_SLEEP";
+        return 0;
+    }
+
+    /* Gen 7 43-Byte O(1) ビットマップ判定 */
+    if (ctx->elapsed_min <= long_switch_min) {
+        if (bitmap->risk_mode == PSMP_GEN7_RISK_NORM_SLEEP_ONLY) {
+            result->recommended_state = PSMP_STATE_S0_ACTIVE_READY;
+            result->decision_reason = "GEN7_RISK_GUARD_NORM_SLEEP";
+            return 0;
+        }
+        if (bitmap->risk_mode == PSMP_GEN7_RISK_OUT_SUPPRESSED && !ctx->is_home) {
+            result->recommended_state = PSMP_STATE_S0_ACTIVE_READY;
+            result->decision_reason = "GEN7_RISK_GUARD_OUT_SLEEP";
+            return 0;
+        }
+        if (gen7_bitmap_is_sleep(bitmap->normal_slots, cur_dow, cur_hour)) {
+            result->recommended_state = PSMP_STATE_S0_ACTIVE_READY;
+            result->decision_reason = "GEN7_NORM_SLOT_SLEEP";
+        } else {
+            result->recommended_state = PSMP_STATE_S2_DEEPSLEEP;
+            result->decision_reason = "GEN7_NORM_NON_SLOT_DEEPSLEEP";
+        }
+        return 0;
+    }
+
+    if (gen7_bitmap_is_sleep(bitmap->long_slots, cur_dow, cur_hour)) {
+        result->recommended_state = PSMP_STATE_S0_ACTIVE_READY;
+        result->decision_reason = "GEN7_LONG_SLOT_SLEEP";
+    } else {
+        result->recommended_state = PSMP_STATE_S2_DEEPSLEEP;
+        result->decision_reason = "GEN7_LONG_NON_SLOT_DEEPSLEEP";
+    }
+    return 0;
+}

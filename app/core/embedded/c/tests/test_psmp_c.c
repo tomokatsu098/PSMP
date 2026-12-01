@@ -155,6 +155,54 @@ static void benchmark_inference_latency(void) {
     assert(avg_us < 5.0); /* 5μs未満の厳格基準クリア */
 }
 
+static void test_gen7_calibrated_bitmap(void) {
+    printf("[TEST] test_gen7_calibrated_bitmap ... ");
+    assert(sizeof(psmp_gen7_bitmap_t) == 43);
+
+    psmp_gen7_bitmap_t bm = {{0}, {0}, PSMP_GEN7_RISK_FULL};
+    /* 月曜 8時 (slot 8) を通常・長期とも Sleep=1 に設定、火曜 3時 (slot 27) は 0=DeepSleep */
+    bm.normal_slots[8 >> 3] |= (uint8_t)(1U << (8 & 7));
+    bm.long_slots[8 >> 3] |= (uint8_t)(1U << (8 & 7));
+
+    psmp_parking_context_t ctx = {
+        .elapsed_min = 60,
+        .category = PSMP_CAT_HOME_OVERNIGHT,
+        .current_soc_pct = 80,
+        .ambient_temp_c = 20,
+        .is_home = true,
+        .is_spontaneous_slot = false,
+        .minutes_since_wake = 0,
+        .door_unlocked = false
+    };
+    psmp_decision_result_t res;
+
+    /* 通常時間帯 月8時 -> Sleep */
+    assert(psmp_evaluate_gen7_bitmap(&ctx, &bm, 0, 8, 1440, &res) == 0);
+    assert(res.recommended_state == PSMP_STATE_S0_ACTIVE_READY);
+
+    /* 通常時間帯 火3時 -> DeepSleep */
+    assert(psmp_evaluate_gen7_bitmap(&ctx, &bm, 1, 3, 1440, &res) == 0);
+    assert(res.recommended_state == PSMP_STATE_S2_DEEPSLEEP);
+
+    /* OUT 25分以内 -> チャタリング防止 Sleep */
+    ctx.is_home = false;
+    ctx.elapsed_min = 20;
+    assert(psmp_evaluate_gen7_bitmap(&ctx, &bm, 1, 3, 1440, &res) == 0);
+    assert(res.recommended_state == PSMP_STATE_S0_ACTIVE_READY);
+
+    /* RISK_OUT_SUPPRESSED -> 24h以内のOUTはSleep維持、24h超は長期ビットマップへ切替 */
+    bm.risk_mode = PSMP_GEN7_RISK_OUT_SUPPRESSED;
+    ctx.elapsed_min = 120;
+    assert(psmp_evaluate_gen7_bitmap(&ctx, &bm, 1, 3, 1440, &res) == 0);
+    assert(res.recommended_state == PSMP_STATE_S0_ACTIVE_READY);
+
+    ctx.elapsed_min = 1500; /* > 24h -> 長期ビットマップ参照 */
+    assert(psmp_evaluate_gen7_bitmap(&ctx, &bm, 1, 3, 1440, &res) == 0);
+    assert(res.recommended_state == PSMP_STATE_S2_DEEPSLEEP);
+
+    printf("PASSED\n");
+}
+
 int main(void) {
     printf("==================================================================\n");
     printf("  PSMP C Engine Unit Tests & Benchmarks (Qualcomm QC8255 / R52)\n");
@@ -162,6 +210,7 @@ int main(void) {
     test_table_initialization();
     test_hazard_calculation();
     test_state_transitions_and_guards();
+    test_gen7_calibrated_bitmap();
     benchmark_inference_latency();
     printf("==================================================================\n");
     printf("  ALL TESTS & BENCHMARKS PASSED (QC8255 Cortex-R52 Ready)\n");

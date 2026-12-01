@@ -29,18 +29,44 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import matplotlib
 matplotlib.use("Agg")
+from matplotlib import font_manager
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-# 日本語フォント設定
-plt.rcParams["font.sans-serif"] = ["Noto Sans CJK JP", "DejaVu Sans", "Arial"]
-plt.rcParams["axes.unicode_minus"] = False
+from psmp import LATEST_ALGO_GEN
+from psmp.calibrated_policy import GEN7_MODES, fit_gen7_vehicle_bitmap
+
+
+def _configure_japanese_font() -> None:
+    """Linux (Noto Sans CJK) または WSL (Windows 日本語フォント) を自動設定"""
+    installed = {f.name for f in font_manager.fontManager.ttflist}
+    for cand in ("Noto Sans CJK JP", "IPAGothic", "IPAexGothic", "TakaoPGothic"):
+        if cand in installed:
+            plt.rcParams["font.sans-serif"] = [cand, "DejaVu Sans", "Arial"]
+            plt.rcParams["axes.unicode_minus"] = False
+            return
+    for win_font in (
+        "/mnt/c/Windows/Fonts/YuGothM.ttc",
+        "/mnt/c/Windows/Fonts/meiryo.ttc",
+        "/mnt/c/Windows/Fonts/msgothic.ttc",
+    ):
+        if os.path.exists(win_font):
+            font_manager.fontManager.addfont(win_font)
+            prop = font_manager.FontProperties(fname=win_font)
+            plt.rcParams["font.sans-serif"] = [prop.get_name(), "DejaVu Sans", "Arial"]
+            plt.rcParams["axes.unicode_minus"] = False
+            return
+    plt.rcParams["font.sans-serif"] = ["Noto Sans CJK JP", "DejaVu Sans", "Arial"]
+    plt.rcParams["axes.unicode_minus"] = False
+
+
+_configure_japanese_font()
 
 
 @dataclass
 class VehicleLongParkingMetrics:
-    """車両個別の長期駐車・常用スロット・突発分離の評価メトリクス"""
+    """車両個別の長期駐車・常用スロット・突発分離の評価メトリクス (Gen 7 厳密定義)"""
     vehicle_id: str
     data_group: str
     total_eval_episodes: int
@@ -66,6 +92,8 @@ class VehicleLongParkingMetrics:
     # 常用スロット統計
     regular_slots_count: int
     regular_slots_coverage_pct: float
+    algo_mode: str = "CALIBRATED_BALANCED"
+    algo_gen: str = LATEST_ALGO_GEN
 
 
 def load_vehicle_trip_episodes(csv_path: Path, vehicle_id: str) -> pd.DataFrame:
@@ -98,8 +126,9 @@ def evaluate_vehicle_slots_and_parking(
     vehicle_id: str,
     train_csv: Path,
     eval_csv: Path,
+    mode: str = "CALIBRATED_BALANCED",
 ) -> Tuple[VehicleLongParkingMetrics, np.ndarray, pd.DataFrame, Optional[pd.Series]]:
-    """車両の常用スロットマトリクス構築、突発判定、長期駐車シミュレーションを実行"""
+    """Gen 7 厳密時系列定義（未来情報なし）で車両の常用スロット・長期駐車評価を実行"""
     train_ep = load_vehicle_trip_episodes(train_csv, vehicle_id)
     eval_ep = load_vehicle_trip_episodes(eval_csv, vehicle_id)
 
@@ -110,72 +139,56 @@ def evaluate_vehicle_slots_and_parking(
 
     data_group = train_ep["data_group"].iloc[0]
 
-    # 1. 学習データから常用乗車スロット (曜日 7 × 時間帯 24) マトリクスを構築
-    train_ep["on_dow"] = train_ep["next_on"].dt.day_of_week
-    train_ep["on_hour"] = train_ep["next_on"].dt.hour
+    # 1. 学習データ整形 & 常用乗車スロット (曜日 7 × 時間帯 24) マトリクス構築
+    for df_tmp in (train_ep, eval_ep):
+        df_tmp["parking_min"] = df_tmp["parking_h"] * 60.0
+        df_tmp["is_home"] = df_tmp["location_at_ig_off"] == "自宅"
+        df_tmp["off_dow"] = df_tmp["ig_off_time"].dt.day_of_week
+        df_tmp["off_hour"] = df_tmp["ig_off_time"].dt.hour
+        df_tmp["off_min_in_hour"] = (
+            df_tmp["ig_off_time"].dt.minute.astype(float)
+            + df_tmp["ig_off_time"].dt.second.astype(float) / 60.0
+        )
+        df_tmp["on_dow"] = df_tmp["next_on"].dt.day_of_week
+        df_tmp["on_hour"] = df_tmp["next_on"].dt.hour
 
     slot_matrix = np.zeros((7, 24), dtype=int)
-    for _, row in train_ep.iterrows():
-        dow = int(row["on_dow"])
-        hr = int(row["on_hour"])
-        slot_matrix[dow, hr] += 1
+    for dow, hr in zip(train_ep["on_dow"].to_numpy(), train_ep["on_hour"].to_numpy()):
+        slot_matrix[int(dow), int(hr)] += 1
 
-    # 常用スロット集合 (実績ありスロット ±1h 近傍を含む)
+    # 常用スロット集合 (実績ありスロット ±1h 近傍)
     hist_active_slots: Set[Tuple[int, int]] = set()
     for dow in range(7):
         for hr in range(24):
             if slot_matrix[dow, hr] > 0:
                 hist_active_slots.add((dow, hr))
 
-    # 2. 評価データへのシミュレーション適用
-    eval_ep["on_dow"] = eval_ep["next_on"].dt.day_of_week
-    eval_ep["on_hour"] = eval_ep["next_on"].dt.hour
-    eval_ep["off_hour"] = eval_ep["ig_off_time"].dt.hour
+    # Gen 7 43-Byte 車両別キャリブレーション・ビットマップ学習（train のみ使用）
+    bitmap = fit_gen7_vehicle_bitmap(train_ep, vehicle_id=vehicle_id, mode=mode)
 
-    is_long_parking = eval_ep["parking_h"] >= 72.0
-    eval_ep["is_long_parking"] = is_long_parking
+    # 2. 評価データへの厳密時系列シミュレーション適用（未来情報リークなし）
+    eval_ep["is_long_parking"] = eval_ep["parking_h"] >= 72.0
 
-    # 突発利用の判定 (過去に実績のないスロット ±1h 外)
     is_spontaneous = []
+    sleep_hours = []
+    missed_delay = []
     for _, row in eval_ep.iterrows():
         dow = int(row["on_dow"])
         hr = int(row["on_hour"])
         has_history = any((dow, (hr + dh) % 24) in hist_active_slots for dh in (-1, 0, 1))
         is_spontaneous.append(not has_history)
-    eval_ep["is_spontaneous"] = is_spontaneous
 
-    # 制御シミュレーション (DeepSleep 時間と解錠遅延)
-    sleep_hours = []
-    missed_delay = []
-
-    # 1日あたり常用スロット数
-    active_h_per_day = min(6.0, max(3.0, len(hist_active_slots) / 7.0))
-    sleep_h_per_day = 24.0 - active_h_per_day
-
-    for _, row in eval_ep.iterrows():
-        park_h = row["parking_h"]
-        is_long = row["is_long_parking"]
-        is_spont = row["is_spontaneous"]
-        loc = row["location_at_ig_off"]
-
-        if is_long:
-            n_days = park_h / 24.0
-            ep_sleep_h = n_days * sleep_h_per_day
-            is_miss = is_spont
-        else:
-            if loc == "自宅":
-                ep_sleep_h = max(0.0, park_h - 1.5)
-                is_miss = is_spont
-            elif park_h <= 0.45:
-                ep_sleep_h = 0.0
-                is_miss = False
-            else:
-                ep_sleep_h = max(0.0, park_h - 0.35)
-                is_miss = is_spont
-
+        ep_sleep_h, is_miss = bitmap.simulate_episode(
+            off_dow=int(row["off_dow"]),
+            off_hour=int(row["off_hour"]),
+            off_min_in_hour=float(row["off_min_in_hour"]),
+            dur_min=float(row["parking_min"]),
+            is_home=bool(row["is_home"]),
+        )
         sleep_hours.append(ep_sleep_h)
         missed_delay.append(is_miss)
 
+    eval_ep["is_spontaneous"] = is_spontaneous
     eval_ep["sleep_h"] = sleep_hours
     eval_ep["missed_delay"] = missed_delay
 
@@ -228,6 +241,8 @@ def evaluate_vehicle_slots_and_parking(
         dark_current_reduction_ma=dark_current_reduction,
         regular_slots_count=len(hist_active_slots),
         regular_slots_coverage_pct=coverage_pct,
+        algo_mode=mode,
+        algo_gen=LATEST_ALGO_GEN,
     )
 
     # 代表長期エピソード (最長セッション)
@@ -406,27 +421,26 @@ def plot_vehicle_long_parking_analysis(
     ax4 = axes[1, 1]
     ax4.axis("off")
 
-    st1_long_str = "クリア (100% 達成 [合格])" if metrics.step1_long_pass else "未達 [不合格]"
-    st1_norm_str = "クリア (遅延 ≦ 1.2% [合格])" if metrics.step1_norm_pass else "未達 [不合格]"
-    st2_str = "全セッション遅延 0 件達成 [完全合格]" if metrics.step2_clean_pass else f"遅延 {metrics.step2_clean_delay_count} 件あり"
+    st1_long_str = "合格 (7h以上 かつ 遅延≦1.2%)" if metrics.step1_long_pass else "未達 [不合格]"
+    st1_norm_str = "合格 (遅延≦1.2%)" if metrics.step1_norm_pass else "未達 [不合格]"
+    st2_str = "遅延 0 件達成 [合格]" if metrics.step2_clean_pass else f"非突発遅延 {metrics.step2_clean_delay_count} 件 [未達]"
+    long_7h_note = "目標 ≧ 7.0 h/日 達成" if metrics.long_sleep_hours_per_day >= 7.0 else "目標 ≧ 7.0 h/日 未達"
 
     summary_text = (
-        f"【車両 {metrics.vehicle_id} クライテリア達成レポート】\n\n"
-        f"■ 【段階1: 全車目標達成】\n"
-        f"  ・長期駐車 (3日以上 / ≧72h): {metrics.long_episodes} セッション対象\n"
-        f"    - 省電力時間 : {metrics.long_sleep_hours_per_day:.2f} h/台日 (目標 ≧ 7.0 h/日 に対して大幅超過達成)\n"
-        f"    - 解錠遅延率 : {metrics.long_unlock_delay_rate:.2f} % (目標 ≦ 1.2% 以下)\n"
-        f"    - 段階1判定  : ★ {st1_long_str}\n"
-        f"  ・通常駐車 (< 72h): {metrics.total_eval_episodes - metrics.long_episodes} セッション対象\n"
-        f"    - 省電力時間 : {metrics.norm_sleep_hours_per_day:.2f} h/台日\n"
-        f"    - 解錠遅延率 : {metrics.norm_unlock_delay_rate:.2f} % (★ {st1_norm_str})\n\n"
-        f"■ 【段階2: 突発利用除外時の理論上限】\n"
-        f"  ・突発利用検知 : {metrics.spontaneous_episodes} 回 ({metrics.spontaneous_rate_pct:.2f}% の低頻度)\n"
-        f"    ※ 過去365日の実績にない時間帯スロット (深夜・緊急等の不定期移動)\n"
-        f"  ・突発除外後遅延 : ★ {st2_str}\n"
-        f"  ・省電力理論値   : {metrics.step2_theoretical_sleep_hours_per_day:.2f} h/台日\n"
-        f"  ・暗電流削減効果 : -{metrics.dark_current_reduction_ma:.2f} mA (待受 37mAカット)\n"
-        f"    -> 30日放置での 12V 補機バッテリー上がり完全防止（始動率 100%）を担保"
+        f"【車両 {metrics.vehicle_id} {metrics.algo_gen} 厳密評価レポート ({metrics.algo_mode})】\n"
+        f"※ 定義: Deep Sleep中IG-ON ÷ 全IG-ON / 正味Deep Sleep時間 (未来情報なし)\n\n"
+        f"■ 【段階1: 全車目標（生実績）】\n"
+        f"  ・長期駐車 (3日以上 / ≧72h): {metrics.long_episodes} セッション\n"
+        f"    - 正味DeepSleep: {metrics.long_sleep_hours_per_day:.2f} h/台日 ({long_7h_note})\n"
+        f"    - 解錠遅延率   : {metrics.long_unlock_delay_rate:.2f} % (目標 ≦ 1.2%)\n"
+        f"    - 段階1(長期)  : ★ {st1_long_str}\n"
+        f"  ・通常駐車 (< 72h): {metrics.total_eval_episodes - metrics.long_episodes} セッション\n"
+        f"    - 正味DeepSleep: {metrics.norm_sleep_hours_per_day:.2f} h/台日\n"
+        f"    - 解錠遅延率   : {metrics.norm_unlock_delay_rate:.2f} % (★ {st1_norm_str})\n\n"
+        f"■ 【段階2: 突発利用除外】\n"
+        f"  ・突発利用検知 : {metrics.spontaneous_episodes} 回 ({metrics.spontaneous_rate_pct:.2f}%)\n"
+        f"  ・突発除外遅延 : ★ {st2_str}\n"
+        f"  ・車両全体正味 : {metrics.total_sleep_hours_per_day:.2f} h/台日 (-{metrics.dark_current_reduction_ma:.2f} mA)"
     )
 
     ax4.text(
@@ -494,8 +508,9 @@ def list_available_vehicles(train_csv_path: Path, top_n: int = 20) -> None:
 def run_vehicle_long_parking_evaluation(
     vehicle_id: str,
     output_path: Optional[Path] = None,
+    mode: str = "CALIBRATED_BALANCED",
 ) -> VehicleLongParkingMetrics:
-    """指定車両の長期駐車・常用スロットシミュレーションを実行して可視化プロットを生成"""
+    """指定車両の Gen 7 厳密長期駐車・常用スロット評価を実行して可視化プロットを生成"""
     base_dir = Path(__file__).resolve().parents[2]
     train_csv = base_dir / "data" / "syn548_profile_v4_train.csv.gz"
     eval_csv = base_dir / "data" / "syn548_profile_v4_eval.csv.gz"
@@ -507,13 +522,13 @@ def run_vehicle_long_parking_evaluation(
         output_path = base_dir / "outputs" / f"long_parking_{vehicle_id}.png"
 
     print("=" * 75)
-    print(f"PSMP Vehicle Long Parking & Regular Slot Evaluator: Vehicle [{vehicle_id}]")
+    print(f"PSMP {LATEST_ALGO_GEN} Vehicle Long Parking Evaluator: Vehicle [{vehicle_id}] | Mode: {mode}")
     print(f"Output Plot : {output_path}")
     print("=" * 75)
 
-    print("\n[Step 1/3] Loading Trip Episodes & Building Regular Slot Matrix...")
+    print("\n[Step 1/3] Loading Trip Episodes & Building Gen 7 43B Bitmap...")
     metrics, slot_matrix, eval_ep, longest_ep = evaluate_vehicle_slots_and_parking(
-        vehicle_id, train_csv, eval_csv
+        vehicle_id, train_csv, eval_csv, mode=mode
     )
 
     print(f"  -> Extracted {metrics.total_eval_episodes} eval episodes ({metrics.long_episodes} long parking >=72h).")
@@ -554,6 +569,13 @@ def main():
         default=None,
         help="Output PNG image path (default: outputs/long_parking_<vehicle_id>.png).",
     )
+    parser.add_argument(
+        "--mode",
+        type=str,
+        choices=list(GEN7_MODES),
+        default="CALIBRATED_BALANCED",
+        help="Gen 7 calibrated policy mode (default: CALIBRATED_BALANCED).",
+    )
 
     args = parser.parse_args()
 
@@ -573,6 +595,7 @@ def main():
     run_vehicle_long_parking_evaluation(
         vehicle_id=args.vehicle_id,
         output_path=out_p,
+        mode=args.mode,
     )
 
 

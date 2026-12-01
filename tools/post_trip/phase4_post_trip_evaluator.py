@@ -402,7 +402,7 @@ class Phase4PostTripEvaluator:
 
         # 各アルゴリズムの閾値 θ スイープ
         op_gen6_list = self._sweep_thresholds_for_strategy(
-            cached_plans, theta_grid, "psmp_gen6", "PSMP_Gen6", avg_always_on_wh
+            cached_plans, theta_grid, "psmp_gen7", "PSMP_Gen7", avg_always_on_wh
         )
         op_jev_list = self._sweep_thresholds_for_strategy(
             cached_plans, theta_grid, "psmp_jev", "EdgeJev", avg_always_on_wh

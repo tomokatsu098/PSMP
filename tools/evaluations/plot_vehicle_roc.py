@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 PSMP Vehicle-Specific ROC Curve Generator (`plot_vehicle_roc.py`)
-車両IDを指定して、その車両の出先駐車セッションにおける最新アルゴリズム (PSMP_Gen6) および
+車両IDを指定して、その車両の出先駐車セッションにおける最新アルゴリズム (PSMP_Gen7) および
 歴代検討アルゴリズム (LightGBM Gen2, Jev System-1 Gen1, Coarse Stat Gen0) の
 ROC感度特性曲線（ROC-AUC・Brierスコア・動作点閾値スイープ）を出力・可視化するツール。
 
@@ -33,6 +33,7 @@ plt.rcParams["font.sans-serif"] = ["Noto Sans CJK JP", "DejaVu Sans", "Arial"]
 plt.rcParams["axes.unicode_minus"] = False
 
 # Core & Tools modules
+from psmp import LATEST_ALGO_FULL_NAME, LATEST_ALGO_GEN
 from psmp.config import DriverPreferenceProfile, POIClusterSpec
 from psmp.models.jev_engine import JevDecisionEngine
 from psmp.models.lgbm_engine import LightGBMDecisionEngine
@@ -44,9 +45,9 @@ from psmp.phase4_post_trip_evaluator import Phase4PostTripEvaluator, ROCEvaluati
 from tools.data_loaders.real_data_loader import RealTripDataLoader
 
 
-# 最新 Footprint 世代名
-LATEST_GEN_FULL_NAME = "Gen 6 (Latest, ECDF + Jev + ColdStart + SafetyGuards)"
-LATEST_GEN_SHORT_NAME = "Gen 6"
+# 最新 Footprint 世代名 (Gen 7 = 最新)
+LATEST_GEN_FULL_NAME = LATEST_ALGO_FULL_NAME
+LATEST_GEN_SHORT_NAME = LATEST_ALGO_GEN
 
 
 

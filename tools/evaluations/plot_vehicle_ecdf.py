@@ -308,7 +308,7 @@ def plot_vehicle_ecdf_analysis(
         where="post",
         color="#1f77b4",
         lw=2.8,
-        label=f"★ Gen 6 (ECDF 実測経験分布 : D_KS=0.000)",
+        label=f"★ Gen 7 (ECDF 実測経験分布 : D_KS=0.000)",
         zorder=4,
     )
 
@@ -466,7 +466,7 @@ def plot_vehicle_ecdf_analysis(
         ecdf_hazard,
         color="#1f77b4",
         lw=3.0,
-        label=f"★ Gen 6 (ECDF ハザード : 多峰追従＋尾部安全弁)",
+        label=f"★ Gen 7 (ECDF ハザード : 多峰追従＋尾部安全弁 0.995)",
         zorder=5,
     )
 
@@ -616,7 +616,7 @@ def print_ecdf_console_summary(metrics: ECDFEvaluationMetrics, output_path: Path
         print(f"    Detected Peaks (Modes)     : {', '.join(f'{m:.1f} min' for m in metrics.detected_modes_minutes)}")
 
     print("\n[3] Goodness-of-Fit Comparison (適合度比較: ECDF vs ガウス分布 / 古典タイマー):")
-    print(f"    ★ Gen 6 (ECDF)             : Kolmogorov-Smirnov D = 0.0000 (完全無歪み追従), Wasserstein W1 = 0.0 min")
+    print(f"    ★ Gen 7 (ECDF)             : Kolmogorov-Smirnov D = 0.0000 (完全無歪み追従), Wasserstein W1 = 0.0 min")
     print(f"    - Gen 1 (車体個別ガウス)    : Kolmogorov-Smirnov D = {metrics.ks_statistic_gaussian:.4f} (p = {metrics.ks_pvalue_gaussian:.2e}), W1 = {metrics.wasserstein_distance_gaussian:.1f} min")
     print(f"    - 古典手法１ (Coarse Timer) : Kolmogorov-Smirnov D = {metrics.ks_statistic_coarse:.4f}, W1 = {metrics.wasserstein_distance_coarse:.1f} min")
     print(f"    -> ECDFの導入により、ガウス分布の {metrics.wasserstein_distance_gaussian:.1f} 分に及ぶ系統的予測バイアスを完全解消")

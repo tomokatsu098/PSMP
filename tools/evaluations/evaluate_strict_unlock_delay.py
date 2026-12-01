@@ -332,9 +332,12 @@ def run_strict_simulation(
         home_delay[idx] = delayed
 
     # ------------------------------------------------------------------
-    # 0. 参考ベースライン（因果・厳密定義）:
-    #    - HOME_ONLY_SLOT: HOMEは常用スロット、OUTは常時Sleep（Deep Sleep 0h）
-    #    - ALL_SLOT_OUT25: HOME・OUT(25分超)とも常用スロット（count>=1, ±1h）
+    # 0. 参考ベースライン & 車両別キャリブレーション型ハイブリッド制御（因果・厳密定義）
+    #    - HOME_ONLY_SLOT        : HOMEは常用スロット、OUTは常時Sleep（Deep Sleep 0h）
+    #    - ALL_SLOT_OUT25        : HOME・OUT(25分超)とも常用スロット（count>=1, ±1h）
+    #    - CALIBRATED_BALANCED   : 曜日均一長期ビットマップ (各曜日最低9h, 24h切替)
+    #    - CALIBRATED_SAFE_GUARD : 上記 + 学習内時系列検証による不規則車両リスク自動ガード
+    #    - CALIBRATED_LONG100    : 曜日均一長期ビットマップ (各曜日最低10h, 12h切替 / 長期7h 100%保証)
     # ------------------------------------------------------------------
     out_slot_deep_h = np.zeros(n_eval, dtype=np.float64)
     out_slot_delay = np.zeros(n_eval, dtype=bool)
@@ -355,10 +358,160 @@ def run_strict_simulation(
         out_slot_deep_h[idx] = dh
         out_slot_delay[idx] = delayed
 
+    # 車両別キャリブレーション用統計（すべて train_ep のみから構築）
+    tr_vids = train_ep["vehicle_id"].to_numpy()
+    tr_home = train_ep["is_home"].to_numpy()
+    tr_on_slot = train_ep["on_dow"].to_numpy(dtype=np.int32) * 24 + train_ep["on_hour"].to_numpy(dtype=np.int32)
+    tr_ph = train_ep["parking_h"].to_numpy(dtype=np.float64)
+    tr_dm = train_ep["parking_min"].to_numpy(dtype=np.float64)
+
+    # 学習内 75% -> 25% 時系列検証による車両別不規則度（検証遅延率）
+    cutoff_dt = train_ep["ig_off_time"].quantile(0.75)
+    tr_is_early = (train_ep["ig_off_time"] < cutoff_dt).to_numpy()
+    early_raw: Dict[str, np.ndarray] = {}
+    for vid, s in zip(tr_vids[tr_is_early], tr_on_slot[tr_is_early]):
+        a = early_raw.get(vid)
+        if a is None:
+            a = np.zeros(168, dtype=bool)
+            early_raw[vid] = a
+        a[s] = True
+    early_act = {vid: (b | np.roll(b, 1) | np.roll(b, -1)) for vid, b in early_raw.items()}
+    val_tot: Dict[str, int] = {}
+    val_miss: Dict[str, int] = {}
+    for vid, s, ih, dm in zip(
+        tr_vids[~tr_is_early], tr_on_slot[~tr_is_early], tr_home[~tr_is_early], tr_dm[~tr_is_early]
+    ):
+        val_tot[vid] = val_tot.get(vid, 0) + 1
+        if (not ih) and dm <= out_guard_min:
+            continue
+        em = early_act.get(vid)
+        if em is None or not em[s]:
+            val_miss[vid] = val_miss.get(vid, 0) + 1
+    veh_val_miss_rate = {vid: val_miss.get(vid, 0) / max(1, cnt) * 100.0 for vid, cnt in val_tot.items()}
+
+    all_cnt_168: Dict[str, np.ndarray] = {}
+    home_cnt_168: Dict[str, np.ndarray] = {}
+    long24_cnt_168: Dict[str, np.ndarray] = {}
+    for vid, ih, s, ph in zip(tr_vids, tr_home, tr_on_slot, tr_ph):
+        a = all_cnt_168.get(vid)
+        if a is None:
+            a = np.zeros(168, dtype=np.float64)
+            all_cnt_168[vid] = a
+        a[s] += 1.0
+        if ih:
+            hc = home_cnt_168.get(vid)
+            if hc is None:
+                hc = np.zeros(168, dtype=np.float64)
+                home_cnt_168[vid] = hc
+            hc[s] += 1.0
+        if ph >= 24.0:
+            l2 = long24_cnt_168.get(vid)
+            if l2 is None:
+                l2 = np.zeros(168, dtype=np.float64)
+                long24_cnt_168[vid] = l2
+            l2[s] += 1.0
+
+    def _smooth_168(arr: np.ndarray) -> np.ndarray:
+        return arr + 0.35 * (np.roll(arr, 1) + np.roll(arr, -1)) + 0.05 * (np.roll(arr, 2) + np.roll(arr, -2))
+
+    def _integ_168(t_h: float, mask_168: np.ndarray, cs_169: np.ndarray) -> float:
+        w = int(t_h // 168.0)
+        rem = t_h - w * 168.0
+        idx = int(rem)
+        frac = rem - idx
+        return w * float(cs_169[168]) + float(cs_169[idx]) + (0.0 if mask_168[idx] else frac)
+
+    def _simulate_calibrated_policy(
+        min_daily_long_h: int,
+        long_switch_h: float,
+        thr_out_off: float,
+        thr_norm_off: float,
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        norm_masks: Dict[str, np.ndarray] = {}
+        norm_cs: Dict[str, np.ndarray] = {}
+        long_masks: Dict[str, np.ndarray] = {}
+        long_cs: Dict[str, np.ndarray] = {}
+        veh_mode: Dict[str, int] = {}
+
+        for vid, a in all_cnt_168.items():
+            vr = veh_val_miss_rate.get(vid, 0.0)
+            if vr >= thr_norm_off:
+                veh_mode[vid] = 2
+            elif vr >= thr_out_off:
+                veh_mode[vid] = 1
+            else:
+                veh_mode[vid] = 0
+
+            base_m = slot_active_mask.get(vid, default_mask)
+            nm = np.ones(168, dtype=bool) if veh_mode[vid] == 2 else base_m.copy()
+            nc = np.zeros(169, dtype=np.float64)
+            nc[1:] = np.cumsum((~nm).astype(np.float64))
+            norm_masks[vid], norm_cs[vid] = nm, nc
+
+            hc = home_cnt_168.get(vid, np.zeros(168))
+            l2 = long24_cnt_168.get(vid, np.zeros(168))
+            score = 3.0 * _smooth_168(l2) + 2.0 * _smooth_168(hc) + 1.0 * _smooth_168(a)
+            lm = base_m.copy()
+            for dow in range(7):
+                s0, s1 = dow * 24, (dow + 1) * 24
+                if int((~lm[s0:s1]).sum()) < min_daily_long_h:
+                    order = np.argsort(score[s0:s1], kind="mergesort")
+                    new_day = np.ones(24, dtype=bool)
+                    new_day[order[:min_daily_long_h]] = False
+                    lm[s0:s1] = new_day
+            lc = np.zeros(169, dtype=np.float64)
+            lc[1:] = np.cumsum((~lm).astype(np.float64))
+            long_masks[vid], long_cs[vid] = lm, lc
+
+        res_deep = np.zeros(n_eval, dtype=np.float64)
+        res_delay = np.zeros(n_eval, dtype=bool)
+        for i in range(n_eval):
+            ih = bool(is_home_arr[i])
+            d_m = float(dur_min_arr[i])
+            guard_m = home_guard_min if ih else out_guard_min
+            if d_m <= guard_m:
+                continue
+            vid = vids[i]
+            mode = veh_mode.get(vid, 0)
+            t0_h = float(off_dow_arr[i]) * 24.0 + float(off_hour_arr[i]) + float(off_min_in_hour_arr[i]) / 60.0
+            d_h = d_m / 60.0
+            g_h = guard_m / 60.0
+            nm = norm_masks.get(vid, default_mask)
+            nc = norm_cs.get(vid, default_cumsum[:169])
+            lm = long_masks.get(vid, default_mask)
+            lc = long_cs.get(vid, default_cumsum[:169])
+            t_s = t0_h + g_h
+            t_e = t0_h + d_h
+            if d_h <= long_switch_h:
+                if mode == 1 and (not ih):
+                    continue
+                res_deep[i] = max(0.0, _integ_168(t_e, nm, nc) - _integ_168(t_s, nm, nc))
+                res_delay[i] = not bool(nm[int(t_e) % 168])
+            else:
+                t_sw = t0_h + max(g_h, long_switch_h)
+                dh1 = 0.0 if (mode == 1 and (not ih)) else max(0.0, _integ_168(t_sw, nm, nc) - _integ_168(t_s, nm, nc))
+                dh2 = max(0.0, _integ_168(t_e, lm, lc) - _integ_168(t_sw, lm, lc))
+                res_deep[i] = dh1 + dh2
+                res_delay[i] = not bool(lm[int(t_e) % 168])
+        return res_deep, res_delay
+
+    cal_bal_deep, cal_bal_delay = _simulate_calibrated_policy(9, 24.0, 99.0, 99.0)
+    cal_safe_deep, cal_safe_delay = _simulate_calibrated_policy(9, 24.0, 0.8, 1.8)
+    cal_l100_deep, cal_l100_delay = _simulate_calibrated_policy(10, 12.0, 99.0, 99.0)
+
+    tr_ep_counts = train_ep.groupby("vehicle_id", sort=False).size().to_dict()
+    ev_group_by_vid = eval_ep.groupby("vehicle_id", sort=False)["data_group"].first().to_dict()
+
     baseline_rows = []
+    factor_strat_rows = []
+    residual_rows = []
+
     for b_name, b_deep, b_delay in [
         ("HOME_ONLY_SLOT", home_deep_h, home_delay),
         ("ALL_SLOT_OUT25", home_deep_h + out_slot_deep_h, home_delay | out_slot_delay),
+        ("CALIBRATED_BALANCED", cal_bal_deep, cal_bal_delay),
+        ("CALIBRATED_SAFE_GUARD", cal_safe_deep, cal_safe_delay),
+        ("CALIBRATED_LONG100", cal_l100_deep, cal_l100_delay),
     ]:
         h_mask = is_home_arr
         o_mask = ~is_home_arr
@@ -371,6 +524,7 @@ def run_strict_simulation(
             "delay": b_delay.astype(np.int8),
             "is_long": l_mask,
             "parking_h": dur_min_arr / 60.0,
+            "on_hour": on_hour_arr,
         })
         bg = b_df.groupby("vehicle_id", sort=False)
         v_tot_sleep = bg["deep_h"].sum() / 184.0
@@ -401,6 +555,114 @@ def run_strict_simulation(
             "long_both_pass": int(((v_long_sleep >= 7.0) & (v_long_miss <= 1.2)).sum()),
             "clean_total_delays": int(b_delay[c_mask].sum()),
         })
+
+        # --- 要因①〜③の客観的自動層別と未分類残差の抽出 ---
+        # 要因①(ドリフト): 同一時間帯(on_hour)で遅延が評価期間中に 3回以上リピートした車両
+        #                 (エピソード単位では同一時間帯の2回目以降の遅延をリピート事象として識別)
+        # 要因②(低頻度疎): 年間学習トリップ数 < 700
+        # 要因③(長期小分母): 長期駐車発生回数 <= 83 (1回でも1.2%超過) かつ 長期遅延がわずか 1回のみ
+        drift_ep_flag = np.zeros(n_eval, dtype=bool)
+        veh_f1_drift: Dict[str, bool] = {}
+        delayed_df = b_df[b_df["delay"] == 1]
+        for vid_d, gd in delayed_df.groupby("vehicle_id", sort=False):
+            hr_cnts = gd["on_hour"].value_counts()
+            veh_f1_drift[vid_d] = bool((hr_cnts >= 3).any())
+            seen_hr: Dict[int, int] = {}
+            for row_idx, hr_v in zip(gd.index.to_numpy(), gd["on_hour"].to_numpy()):
+                h_int = int(hr_v)
+                seen_hr[h_int] = seen_hr.get(h_int, 0) + 1
+                if seen_hr[h_int] >= 2:
+                    drift_ep_flag[row_idx] = True
+
+        b_df["delay_ex_repeat"] = ((b_df["delay"] == 1) & (~drift_ep_flag)).astype(np.int8)
+
+        fs_veh = []
+        for vid_s, gs in b_df.groupby("vehicle_id", sort=False):
+            gs_n = gs[~gs["is_long"]]
+            gs_l = gs[gs["is_long"]]
+            tr_n_v = int(tr_ep_counts.get(vid_s, 0))
+            f1 = bool(veh_f1_drift.get(vid_s, False))
+            f2 = tr_n_v < 700
+            l_n = len(gs_l)
+            l_d = int(gs_l["delay"].sum())
+            f3 = (l_n > 0) and (l_n <= 83) and (l_d == 1)
+            n_rate = float(gs_n["delay"].mean() * 100.0) if len(gs_n) > 0 else 0.0
+            n_rate_ex_rep = float(gs_n["delay_ex_repeat"].mean() * 100.0) if len(gs_n) > 0 else 0.0
+            l_rate = float(gs_l["delay"].mean() * 100.0) if l_n > 0 else np.nan
+            l_rate_ex_rep = float(gs_l["delay_ex_repeat"].mean() * 100.0) if l_n > 0 else np.nan
+            fs_veh.append({
+                "vehicle_id": vid_s,
+                "data_group": ev_group_by_vid.get(vid_s, ""),
+                "tr_n": tr_n_v,
+                "norm_n": len(gs_n),
+                "norm_delays": int(gs_n["delay"].sum()),
+                "norm_rate": n_rate,
+                "norm_rate_ex_repeat": n_rate_ex_rep,
+                "long_n": l_n,
+                "long_delays": l_d,
+                "long_rate": l_rate,
+                "long_rate_ex_repeat": l_rate_ex_rep,
+                "f1_drift": f1,
+                "f2_sparse": f2,
+                "f3_small_denom_1miss": f3,
+            })
+        fvdf = pd.DataFrame(fs_veh)
+        f_hl = fvdf[fvdf["long_n"] > 0]
+
+        norm_ex12 = fvdf[(~fvdf["f1_drift"]) & (~fvdf["f2_sparse"])]
+        long_ex3 = f_hl[~f_hl["f3_small_denom_1miss"]]
+        long_ex123 = f_hl[(~f_hl["f1_drift"]) & (~f_hl["f2_sparse"]) & (~f_hl["f3_small_denom_1miss"])]
+
+        uncls_norm = norm_ex12[norm_ex12["norm_rate"] > 1.2]
+        uncls_long = long_ex123[long_ex123["long_rate"] > 1.2]
+
+        factor_strat_rows.append({
+            "mode": b_name,
+            "norm_all_pass": int((fvdf["norm_rate"] <= 1.2).sum()),
+            "norm_all_total": len(fvdf),
+            "norm_all_pass_pct": round(float((fvdf["norm_rate"] <= 1.2).mean() * 100.0), 1),
+            "norm_ex_repeat_pass": int((fvdf["norm_rate_ex_repeat"] <= 1.2).sum()),
+            "norm_ex_repeat_pass_pct": round(float((fvdf["norm_rate_ex_repeat"] <= 1.2).mean() * 100.0), 1),
+            "norm_ex_f1_f2_pass": int((norm_ex12["norm_rate"] <= 1.2).sum()),
+            "norm_ex_f1_f2_total": len(norm_ex12),
+            "norm_ex_f1_f2_pass_pct": round(float((norm_ex12["norm_rate"] <= 1.2).mean() * 100.0), 1) if len(norm_ex12) > 0 else 0.0,
+            "norm_unclassified_fail_cnt": len(uncls_norm),
+            "long_all_pass": int((f_hl["long_rate"] <= 1.2).sum()),
+            "long_all_total": len(f_hl),
+            "long_all_pass_pct": round(float((f_hl["long_rate"] <= 1.2).mean() * 100.0), 1),
+            "long_ex_f3_pass": int((long_ex3["long_rate"] <= 1.2).sum()),
+            "long_ex_f3_total": len(long_ex3),
+            "long_ex_f3_pass_pct": round(float((long_ex3["long_rate"] <= 1.2).mean() * 100.0), 1) if len(long_ex3) > 0 else 0.0,
+            "long_ex_f1_f2_f3_pass": int((long_ex123["long_rate"] <= 1.2).sum()),
+            "long_ex_f1_f2_f3_total": len(long_ex123),
+            "long_ex_f1_f2_f3_pass_pct": round(float((long_ex123["long_rate"] <= 1.2).mean() * 100.0), 1) if len(long_ex123) > 0 else 0.0,
+            "long_unclassified_fail_cnt": len(uncls_long),
+        })
+
+        for _, r_u in uncls_norm.sort_values("norm_rate", ascending=False).iterrows():
+            residual_rows.append({
+                "mode": b_name,
+                "category": "normal",
+                "vehicle_id": r_u["vehicle_id"],
+                "data_group": r_u["data_group"],
+                "train_episodes": int(r_u["tr_n"]),
+                "eval_episodes": int(r_u["norm_n"]),
+                "delays": int(r_u["norm_delays"]),
+                "delay_rate_pct": round(float(r_u["norm_rate"]), 3),
+                "delay_rate_ex_repeat_pct": round(float(r_u["norm_rate_ex_repeat"]), 3),
+            })
+        for _, r_u in uncls_long.sort_values("long_rate", ascending=False).iterrows():
+            residual_rows.append({
+                "mode": b_name,
+                "category": "long",
+                "vehicle_id": r_u["vehicle_id"],
+                "data_group": r_u["data_group"],
+                "train_episodes": int(r_u["tr_n"]),
+                "eval_episodes": int(r_u["long_n"]),
+                "delays": int(r_u["long_delays"]),
+                "delay_rate_pct": round(float(r_u["long_rate"]), 3),
+                "delay_rate_ex_repeat_pct": round(float(r_u["long_rate_ex_repeat"]), 3),
+            })
 
     # ------------------------------------------------------------------
     # 2. OUT エピソードの厳密時系列シミュレーション（複数 θ を一括評価）
@@ -680,11 +942,17 @@ def run_strict_simulation(
 
     sdf = pd.DataFrame(summary_rows)
     bdf = pd.DataFrame(baseline_rows)
+    fsdf = pd.DataFrame(factor_strat_rows)
+    resdf = pd.DataFrame(residual_rows)
     os.makedirs(out_dir, exist_ok=True)
     sweep_csv = os.path.join(out_dir, "strict_unlock_delay_theta_sweep.csv")
     base_csv = os.path.join(out_dir, "strict_unlock_delay_baselines.csv")
+    strat_csv = os.path.join(out_dir, "strict_unlock_delay_factor_stratification.csv")
+    resid_csv = os.path.join(out_dir, "strict_unlock_delay_unclassified_residuals.csv")
     sdf.to_csv(sweep_csv, index=False)
     bdf.to_csv(base_csv, index=False)
+    fsdf.to_csv(strat_csv, index=False)
+    resdf.to_csv(resid_csv, index=False)
 
     if best_theta_veh_df is None:
         best_theta_val = thetas[0]
@@ -696,7 +964,7 @@ def run_strict_simulation(
     print(" 厳密時系列シミュレーション結果（定義: Deep Sleep中IG-ON回数 ÷ 全IG-ON回数）")
     print(f" 設定: step={step_min}分, 先読み窓Δt={window_min}分, OUTガード={out_guard_min}分, HOMEガード={home_guard_min}分")
     print("=======================================================================================")
-    print("\n--- [A] 常用スロット因果ベースライン ---")
+    print("\n--- [A] 常用スロット因果ベースライン & 車両別キャリブレーション ---")
     print(
         bdf[
             [
@@ -713,7 +981,23 @@ def run_strict_simulation(
             ]
         ].to_string(index=False)
     )
-    print("\n--- [B] HOME=常用スロット / OUT=ECDF (θスイープ) ---")
+    print("\n--- [B] 全体（生実績） vs 要因①〜③層別・除外 ＆ 未分類残差（今後の洗い出し対象） ---")
+    print(
+        fsdf[
+            [
+                "mode",
+                "norm_all_pass_pct",
+                "norm_ex_repeat_pass_pct",
+                "norm_ex_f1_f2_pass_pct",
+                "norm_unclassified_fail_cnt",
+                "long_all_pass_pct",
+                "long_ex_f3_pass_pct",
+                "long_ex_f1_f2_f3_pass_pct",
+                "long_unclassified_fail_cnt",
+            ]
+        ].to_string(index=False)
+    )
+    print("\n--- [C] HOME=常用スロット / OUT=ECDF (θスイープ) ---")
     cols_show = [
         "theta",
         "total_micro_delay_pct",
@@ -727,8 +1011,10 @@ def run_strict_simulation(
         "clean_out_delays",
     ]
     print(sdf[cols_show].to_string(index=False))
-    print(f"\nSaved sweep CSV   : {sweep_csv}")
-    print(f"Saved baseline CSV: {base_csv}")
+    print(f"\nSaved sweep CSV         : {sweep_csv}")
+    print(f"Saved baseline CSV      : {base_csv}")
+    print(f"Saved stratification CSV: {strat_csv}")
+    print(f"Saved residuals CSV     : {resid_csv}")
     if best_theta_veh_df is not None:
         print(f"Best theta (micro delay <= 1.2%, max sleep): theta={best_theta_val:.2f}")
         print(f"Saved vehicle CSV: {veh_csv}")

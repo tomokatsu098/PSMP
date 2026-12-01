@@ -1,3 +1,6 @@
 mode,total_micro_delay_pct,home_micro_delay_pct,out_micro_delay_pct,long_micro_delay_pct,norm_micro_delay_pct,total_macro_delay_pct,norm_macro_delay_pct,long_macro_delay_pct,total_sleep_h_per_day,norm_sleep_h_per_day,long_sleep_h_per_day,total_veh_pass_1_2pct,norm_veh_pass_1_2pct,long_sleep_pass_7h,long_miss_pass_1_2pct,long_both_pass,clean_total_delays
 HOME_ONLY_SLOT,0.1922,0.6167,0.0,1.7018,0.1748,0.2608,0.2346,1.2399,5.411,4.456,5.765,947,956,311,772,278,0
 ALL_SLOT_OUT25,0.4751,0.6167,0.411,2.0702,0.4567,0.6049,0.5819,1.6486,6.717,5.552,7.173,853,862,479,760,414,0
+CALIBRATED_BALANCED,0.614,0.927,0.4722,4.4912,0.5691,0.7654,0.7068,4.4994,7.247,5.823,9.185,807,824,842,677,670,699
+CALIBRATED_SAFE_GUARD,0.4888,0.8665,0.3177,4.4912,0.4425,0.5901,0.5247,4.4994,6.32,4.977,8.83,869,882,828,677,656,699
+CALIBRATED_LONG100,1.0893,1.6705,0.8261,6.2281,1.0299,1.2336,1.1507,6.196,7.881,6.332,10.087,642,662,850,623,623,3098

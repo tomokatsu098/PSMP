@@ -1,0 +1,6 @@
+mode,norm_all_pass,norm_all_total,norm_all_pass_pct,norm_ex_repeat_pass,norm_ex_repeat_pass_pct,norm_ex_f1_f2_pass,norm_ex_f1_f2_total,norm_ex_f1_f2_pass_pct,norm_unclassified_fail_cnt,long_all_pass,long_all_total,long_all_pass_pct,long_ex_f3_pass,long_ex_f3_total,long_ex_f3_pass_pct,long_ex_f1_f2_f3_pass,long_ex_f1_f2_f3_total,long_ex_f1_f2_f3_pass_pct,long_unclassified_fail_cnt
+HOME_ONLY_SLOT,956,1000,95.6,992,99.2,698,699,99.9,1,772,850,90.8,772,787,98.1,542,544,99.6,2
+ALL_SLOT_OUT25,862,1000,86.2,948,94.8,635,644,98.6,9,760,850,89.4,760,782,97.2,497,500,99.4,3
+CALIBRATED_BALANCED,824,1000,82.4,925,92.5,608,620,98.1,12,677,850,79.6,677,731,92.6,446,455,98.0,9
+CALIBRATED_SAFE_GUARD,882,1000,88.2,964,96.4,628,638,98.4,10,677,850,79.6,677,731,92.6,456,467,97.6,11
+CALIBRATED_LONG100,662,1000,66.2,865,86.5,434,471,92.1,37,623,850,73.3,623,698,89.3,335,344,97.4,9

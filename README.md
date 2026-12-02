@@ -41,7 +41,7 @@ PSMP/
 ├── outputs/                       # 実行結果・生成グラフ・レポートPPTX
 └── docs/                          # 車載仕様書・論文ドラフト・各種手引き＆フローチャート
     ├── PHASE_FLOWS_AND_TOOLS.md   #   - 評価ツール体系マップ & Phase 1〜4 Mermaid フローチャート
-    ├── CLIENT_TOOLS_USER_GUIDE.md #   - 【委託元向け】評価ツール解説 ＆ 利用手引き
+    ├── TOOLS_USER_GUIDE.md #   - 【委託元向け】評価ツール解説 ＆ 利用手引き
     └── PRODUCT_INTEGRATION_GUIDE.md # - 【製品搭載向け】QC8255 C99 / Rust / 43B OTA 実装解説＆手引き
 ```
 
@@ -67,7 +67,7 @@ PSMP/
 ツール群は **4フェーズ** と **2つの評価系譜（系譜 A: 4機器・ROC/快適性系 / 系譜 B: Gen 7 厳密・解錠遅延/暗電流系）** で体系化されています。
 
 - **詳細フローチャート・体系マップ**: [docs/PHASE_FLOWS_AND_TOOLS.md](docs/PHASE_FLOWS_AND_TOOLS.md)
-- **委託元・ツール利用者向け手引き**: [docs/CLIENT_TOOLS_USER_GUIDE.md](docs/CLIENT_TOOLS_USER_GUIDE.md)
+- **委託元・ツール利用者向け手引き**: [docs/TOOLS_USER_GUIDE.md](docs/TOOLS_USER_GUIDE.md)
 - **製品搭載・車載 ECU / OTA 開発者向け手引き**: [docs/PRODUCT_INTEGRATION_GUIDE.md](docs/PRODUCT_INTEGRATION_GUIDE.md)
 
 | 対象フェーズ | 主なツール | 評価内容・役割 | 系譜 |

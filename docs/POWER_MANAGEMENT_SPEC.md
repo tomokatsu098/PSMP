@@ -246,4 +246,4 @@ flowchart TD
 | **Phase 2** | `evaluate_phase2_ig_off_planner.py`, `run_evaluation.py`, `tests/test_powertrain.py`, `tests/test_psmp_phases.py` | 帰還電費バジェット・4機器初期状態・BEV/PHEV/HEV/ICE 安全弁・SoC ストレススイープ | A |
 | **Phase 3** | `evaluate_strict_unlock_delay.py`, `export_vehicle_evaluation_sheet.py`, `plot_vehicle_long_parking.py`, `plot_vehicle_strict_histograms.py`, C99/Rust テスト | Gen 7 完全因果 解錠遅延率・正味 Deep Sleep 時間・5モード Excel・長期駐車タイムライン・要因①〜③診断・43B 組込検証 | **B** |
 | **Phase 4** | `tools/post_trip/phase4_post_trip_evaluator.py`, `evaluate_phase4_closed_loop.py`, `plot_vehicle_roc.py` | ROC/PR/AUC/Brier・閾値 $\theta$ スイープ・嗜好 $(\alpha, \beta)$ 適合 $\theta^*$ 導出・月次多期間閉ループ適応 | A + B |
-| **横断 UI / 報告** | `app/ui/app.py` (Tab 1〜5), `tools/reporting/generate_report_pptx.py`, `docs/CLIENT_TOOLS_USER_GUIDE.md`, `docs/PRODUCT_INTEGRATION_GUIDE.md` | 対話型 HMI ダッシュボード・成果報告スライド (`.pptx`)・委託元＆製品搭載向け利用手引き | A + B |
+| **横断 UI / 報告** | `app/ui/app.py` (Tab 1〜5), `tools/reporting/generate_report_pptx.py`, `docs/TOOLS_USER_GUIDE.md`, `docs/PRODUCT_INTEGRATION_GUIDE.md` | 対話型 HMI ダッシュボード・成果報告スライド (`.pptx`)・委託元＆製品搭載向け利用手引き | A + B |

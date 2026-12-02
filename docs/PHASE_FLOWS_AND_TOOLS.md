@@ -44,7 +44,7 @@ PSMP の評価ツールは、**「4フェーズ（Phase 1〜4）」** と **「2
 - **Phase 3（駐車中監視・Sleep / Deep Sleep 制御）**: `evaluate_strict_unlock_delay.py` を筆頭に、Excel 出力・長期駐車タイムライン・5カテゴリ診断ヒストグラム・C99/Rust 組込検証まで完備。
 - **Phase 4（帰宅後評価・ROC 再調整・閉ループ適応）**: `phase4_post_trip_evaluator.py`, `plot_vehicle_roc.py`, Streamlit UI（Tab 1〜2）に加え、`evaluate_phase4_closed_loop.py` で月次ローリング閉ループ（系譜 B の 43B OTA 更新 + 系譜 A の $\theta^*$ フィードバック）の継続改善を検証可能。
 - **関連手引きドキュメント**:
-  - 委託元・評価ツール利用者向け: `docs/CLIENT_TOOLS_USER_GUIDE.md`
+  - 委託元・評価ツール利用者向け: `docs/TOOLS_USER_GUIDE.md`
   - 製品搭載・車載 ECU / OTA 開発者向け: `docs/PRODUCT_INTEGRATION_GUIDE.md`
 
 ---

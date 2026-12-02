@@ -150,7 +150,7 @@
 | **Phase 2**<br>(IG-OFF 計画) | `evaluate_phase2_ig_off_planner.py`<br>`run_evaluation.py` / `tests/test_powertrain.py` | 帰還電費バジェット・初期 4 機器状態・BEV/PHEV/HEV/ICE 安全弁・SoC ストレススイープ | A |
 | **Phase 3**<br>(駐車中制御) | `evaluate_strict_unlock_delay.py`<br>`export_vehicle_evaluation_sheet.py`<br>`plot_vehicle_long_parking.py`<br>`plot_vehicle_strict_histograms.py`<br>`app/core/embedded/` (C99 / Rust テスト) | 1,000 台完全因果の解錠遅延率 & 正味 Deep Sleep 時間<br>5 モード比較 Excel & 遅延明細<br>常用スロット・長期駐車 (>=72h) タイムライン<br>5 カテゴリ別ヒストグラム & 未達要因①〜③診断<br>43B 互換性・O(1) 推論レイテンシ検証 | **B** |
 | **Phase 4**<br>(帰宅後評価) | `tools/post_trip/phase4_post_trip_evaluator.py`<br>`evaluate_phase4_closed_loop.py`<br>`plot_vehicle_roc.py` | ROC / PR / AUC / Brier / F1・推奨 $\theta^*$ 導出<br>月次 43B OTA 更新 & $\theta^*$ 多期間閉ループ適応評価<br>実車別・歴代世代 (Gen 0〜7) 感度特性比較 | A + B |
-| **横断 UI / 報告** | `app/ui/app.py` (Tab 1〜5)<br>`tools/reporting/generate_report_pptx.py`<br>`docs/CLIENT_TOOLS_USER_GUIDE.md` / `PRODUCT_INTEGRATION_GUIDE.md` | 対話ダッシュボード (P1 / P3 Edge / P4)・報告 PPTX 自動生成<br>委託元向けツール利用手引き & 製品搭載向け実装手引き | A + B |
+| **横断 UI / 報告** | `app/ui/app.py` (Tab 1〜5)<br>`tools/reporting/generate_report_pptx.py`<br>`docs/TOOLS_USER_GUIDE.md` / `PRODUCT_INTEGRATION_GUIDE.md` | 対話ダッシュボード (P1 / P3 Edge / P4)・報告 PPTX 自動生成<br>委託元向けツール利用手引き & 製品搭載向け実装手引き | A + B |
 
 ### 2. 4フェーズ処理フロー ＆ ツール計測ポイント接続図
 

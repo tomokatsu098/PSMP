@@ -214,7 +214,7 @@ PSMP の処理アーキテクチャ（Phase 1〜4）と、これまで構築し�
 | **Phase 2**<br>(IG-OFF 計画) | `evaluate_phase2_ig_off_planner.py`, `run_evaluation.py`,<br>`tests/test_powertrain.py`, `tests/test_psmp_phases.py` | 帰還電費バジェット計算、初期 4 機器状態決定、<br>BEV/PHEV/HEV/ICE 安全弁・SoC ストレススイープ | A |
 | **Phase 3**<br>(駐車中制御) | `evaluate_strict_unlock_delay.py`, `export_vehicle_evaluation_sheet.py`,<br>`plot_vehicle_long_parking.py`, `plot_vehicle_strict_histograms.py`,<br>`app/core/embedded/` (C99 / Rust テスト) | 1,000 台完全因果の解錠遅延率 & 正味 Deep Sleep 時間、<br>5 モード Excel 出力、長期駐車タイムライン、<br>5 カテゴリ別ヒストグラム & 要因①〜③診断、43B 推論検証 | **B** |
 | **Phase 4**<br>(帰宅後評価) | `tools/post_trip/phase4_post_trip_evaluator.py`, `evaluate_phase4_closed_loop.py`,<br>`plot_vehicle_roc.py` | ROC / PR / AUC / Brier / F1、推奨 $\theta^*$ 算出、歴代 Gen 0〜7 比較、<br>月次 43B OTA 更新 & $\theta^*$ 多期間閉ループ適応評価 | A + B |
-| **横断 UI / 報告** | `app/ui/app.py` (Tab 1〜5), `generate_report_pptx.py`,<br>`docs/CLIENT_TOOLS_USER_GUIDE.md`, `docs/PRODUCT_INTEGRATION_GUIDE.md` | 対話ダッシュボード (P1 / P3 Edge / P4)、成果報告 PPTX 自動生成、<br>委託元向けツール手引き & 製品搭載 C99/Rust/OTA 実装手引き | A + B |
+| **横断 UI / 報告** | `app/ui/app.py` (Tab 1〜5), `generate_report_pptx.py`,<br>`docs/TOOLS_USER_GUIDE.md`, `docs/PRODUCT_INTEGRATION_GUIDE.md` | 対話ダッシュボード (P1 / P3 Edge / P4)、成果報告 PPTX 自動生成、<br>委託元向けツール手引き & 製品搭載 C99/Rust/OTA 実装手引き | A + B |
 
 ### (2) 4フェーズ処理フロー ＆ ツール計測ポイント接続図
 

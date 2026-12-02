@@ -41,8 +41,9 @@ PSMP/
 ├── outputs/                       # 実行結果・生成グラフ・レポートPPTX
 └── docs/                          # 車載仕様書・論文ドラフト・各種手引き＆フローチャート
     ├── PHASE_FLOWS_AND_TOOLS.md   #   - 評価ツール体系マップ & Phase 1〜4 Mermaid フローチャート
-    ├── TOOLS_USER_GUIDE.md #   - 【委託元向け】評価ツール解説 ＆ 利用手引き
-    └── PRODUCT_INTEGRATION_GUIDE.md # - 【製品搭載向け】QC8255 C99 / Rust / 43B OTA 実装解説＆手引き
+    ├── TOOLS_USER_GUIDE.md        #   - 【委託元向け】評価ツール解説 ＆ 利用手引き
+    ├── PRODUCT_INTEGRATION_GUIDE.md # - 【製品搭載向け】QC8255 C99 / Rust / 43B OTA 実装解説＆手引き
+    └── GLOSSARY.md                #   - プロジェクト共通用語辞書（因果律・43B・安全弁・評価指標）
 ```
 
 ---
@@ -69,6 +70,7 @@ PSMP/
 - **詳細フローチャート・体系マップ**: [docs/PHASE_FLOWS_AND_TOOLS.md](docs/PHASE_FLOWS_AND_TOOLS.md)
 - **委託元・ツール利用者向け手引き**: [docs/TOOLS_USER_GUIDE.md](docs/TOOLS_USER_GUIDE.md)
 - **製品搭載・車載 ECU / OTA 開発者向け手引き**: [docs/PRODUCT_INTEGRATION_GUIDE.md](docs/PRODUCT_INTEGRATION_GUIDE.md)
+- **プロジェクト共通用語辞書**: [docs/GLOSSARY.md](docs/GLOSSARY.md)
 
 | 対象フェーズ | 主なツール | 評価内容・役割 | 系譜 |
 | :--- | :--- | :--- | :---: |

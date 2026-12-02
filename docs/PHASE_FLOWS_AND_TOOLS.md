@@ -46,6 +46,7 @@ PSMP の評価ツールは、**「4フェーズ（Phase 1〜4）」** と **「2
 - **関連手引きドキュメント**:
   - 委託元・評価ツール利用者向け: `docs/TOOLS_USER_GUIDE.md`
   - 製品搭載・車載 ECU / OTA 開発者向け: `docs/PRODUCT_INTEGRATION_GUIDE.md`
+  - プロジェクト共通用語辞書: `docs/GLOSSARY.md`
 
 ---
 

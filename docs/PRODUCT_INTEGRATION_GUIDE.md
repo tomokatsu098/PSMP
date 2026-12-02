@@ -1,6 +1,6 @@
 # PSMP 製品搭載向け 実装解説 ＆ 利用手引き（車載組込・ECU / OTA 開発者向け）
 
-本ドキュメントは、PSMP（Parking State Management & Prediction）を **量産車載 ECU（Qualcomm QC8255 / SA8255P Cortex-R52 リアルタイムサブシステム等）およびクラウド OTA 基盤へ搭載する開発エンジニア向け** の実装仕様・統合手引きです。
+本ドキュメントは、PSMP（Parking State Management & Prediction）を **量産車載 ECU（Qualcomm QC8255 / SA8255P Cortex-R52 リアルタイムサブシステム等）およびクラウド OTA 基盤へ搭載する開発エンジニア向け** の実装仕様・統合手引きです（専門用語の定義は [用語辞書 (GLOSSARY.md)](GLOSSARY.md) を参照）。
 
 ---
 

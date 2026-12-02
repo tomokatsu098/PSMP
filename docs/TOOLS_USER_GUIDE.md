@@ -134,13 +134,13 @@ ls -lh data/syn548_profile_v4_train.csv.gz data/syn548_profile_v4_eval.csv.gz
 ```
 
 #### 出力サンプル①：全 1,000 台 5 カテゴリ別 実測ヒストグラム ＆ ECDF
-![全1,000台 5カテゴリ別ヒストグラム＆ECDF](../outputs/strict_hist_all_1000_category_ecdf_hist.png)
+![全1,000台 5カテゴリ別ヒストグラム＆ECDF](images/strict_hist_all_1000_category_ecdf_hist.png)
 
 - **上段の読み方**: 5 カテゴリ（`HOME_OVERNIGHT`, `HOME_LONG`, `OUT_QUICK`, `OUT_MEDIUM`, `OUT_LONG`）ごとに、青＝正常解錠、赤＝遅延発生の積上げ棒グラフと累積分布曲線（ECDF）を表示。`OUT_QUICK`（≦25分）は初期ガードにより遅延 0 件であることが確認できます。
 - **下段の読み方**: 車両別の長期正味 Deep Sleep [h/日]（赤破線 7.0h 目標）、長期遅延率 [%]、通常遅延率 [%]（赤破線 1.2% 目標）の分布と達成率 ECDF を表示します。
 
 #### 出力サンプル②：全 1,000 台 未達要因①〜③ ＆ 省電力効率 診断チャート
-![全1,000台 要因①〜③ 診断チャート](../outputs/strict_hist_all_1000_diagnostics_hist.png)
+![全1,000台 要因①〜③ 診断チャート](images/strict_hist_all_1000_diagnostics_hist.png)
 
 - **左上（要因① ドリフト診断）**: 学習期間の復帰時刻分布と評価期間の遅延発生時刻のズレを比較。
 - **右上（要因② 低頻度診断）**: 学習トリップ数が少ない車両に未達が偏っていないかを判定。
@@ -148,8 +148,8 @@ ls -lh data/syn548_profile_v4_train.csv.gz data/syn548_profile_v4_eval.csv.gz
 - **右下（正味 Deep Sleep 効率）**: カテゴリ別の「正味 Deep Sleep ÷ 駐車時間 (%)」分布。
 
 #### 出力サンプル③：単体車両 深掘り診断例（車両 `B00633`：カテゴリ分布 ＋ 要因診断の 2 枚組）
-![単体車両 B00633 カテゴリ別実測ヒストグラム](../outputs/strict_hist_B00633_category_ecdf_hist.png)
-![単体車両 B00633 要因診断チャート](../outputs/strict_hist_B00633_diagnostics_hist.png)
+![単体車両 B00633 カテゴリ別実測ヒストグラム](images/strict_hist_B00633_category_ecdf_hist.png)
+![単体車両 B00633 要因診断チャート](images/strict_hist_B00633_diagnostics_hist.png)
 
 - **単体診断の読み方（`B00633` の実例）**:
   - **2 枚目・左上（要因①ドリフト診断）**: 学習期間（青棒）は **朝 8:00 台発進** が中心で 6:00 台は実績ゼロだったのに対し、評価期間では **朝 6:00 台に 31 件（全遅延 38 件中）が集中（赤棒）** しており、生活リズムの 2 時間前倒しシフトが原因と一目で特定できます。
@@ -169,7 +169,7 @@ ls -lh data/syn548_profile_v4_train.csv.gz data/syn548_profile_v4_eval.csv.gz
 ```
 
 #### 出力サンプル（車両 `A00001`）
-![車両 A00001 長期駐車・常用スロット分析](../outputs/long_parking_A00001.png)
+![車両 A00001 長期駐車・常用スロット分析](images/long_parking_A00001.png)
 
 - **読み方**:
   - **7曜日 × 24時間ヒートマップ**: 濃色スロットが「常用乗車時間帯（Sleep 待受）」、淡色/空白が「非利用時間帯（Deep Sleep）」。突発利用の発生位置も重ねて表示。
@@ -231,12 +231,12 @@ ls -lh data/syn548_profile_v4_train.csv.gz data/syn548_profile_v4_eval.csv.gz
 ```
 
 #### 出力サンプル①：ECDF 分布・多峰性・条件付きハザード分析（車両 `A00001`）
-![車両 A00001 ECDF・多峰性・ハザード分析](../outputs/ecdf_analysis_A00001.png)
+![車両 A00001 ECDF・多峰性・ハザード分析](images/ecdf_analysis_A00001.png)
 
 - **読み方**: **Sarle's Bimodality Coefficient (BC > 0.555 で多峰性あり)**、KS 検定統計量、Wasserstein 距離により「単一ガウス分布（Gen 1）では捉えきれない多峰的な滞在分布を、ECDF 生存関数が正確にフィットできていること」を確認できます。
 
 #### 出力サンプル②：学習期間ステップ感度曲線（7日〜365日）
-![学習期間 7〜365日 学習曲線](../outputs/learning_curve_steps.png)
+![学習期間 7〜365日 学習曲線](images/learning_curve_steps.png)
 
 - **読み方**: 横軸（対数軸）が学習日数。左から ROC-AUC、Brier Score（低いほど高較正精度）、入車時レディ率＆省電力率の推移を示し、納車後 14〜30 日で実用精度へ立ち上がる特性を確認できます。
 
@@ -250,7 +250,7 @@ ls -lh data/syn548_profile_v4_train.csv.gz data/syn548_profile_v4_eval.csv.gz
 | 180 日 | 995 | **0.6523** | **0.1103** | 0.6390 | 73.7% | 65.7% |
 
 #### 出力サンプル③：未訪問 POI（Cold-Start）4 戦略比較
-![未訪問POI Cold-Start 4戦略比較](../outputs/coldstart_unvisited_comparison.png)
+![未訪問POI Cold-Start 4戦略比較](images/coldstart_unvisited_comparison.png)
 
 #### CSV 出力例：`outputs/coldstart_unvisited_comparison.csv`
 
@@ -280,7 +280,7 @@ ls -lh data/syn548_profile_v4_train.csv.gz data/syn548_profile_v4_eval.csv.gz
 ```
 
 #### 出力サンプル（`outputs/phase2_ig_off_benchmark.png`）
-![Phase 2 IG-OFF 初期計画ベンチマーク](../outputs/phase2_ig_off_benchmark.png)
+![Phase 2 IG-OFF 初期計画ベンチマーク](images/phase2_ig_off_benchmark.png)
 
 - **パネルの読み方**:
   1. **左上（初期ポリシー分布）**: BEV / PHEV / HEV / ICE ごとの `COMFORT_FIRST` / `BALANCED` / `HOME_RANGE_GUARD` / `EMERGENCY_SAVE` 選択割合。ICE は 12V 鉛始動性保護のため安全側遷移が多いことが分かります。
@@ -317,7 +317,7 @@ ls -lh data/syn548_profile_v4_train.csv.gz data/syn548_profile_v4_eval.csv.gz
 ```
 
 #### 出力サンプル（`outputs/phase4_closed_loop_adaptation.png`）
-![Phase 4 多期間閉ループオンライン適応評価](../outputs/phase4_closed_loop_adaptation.png)
+![Phase 4 多期間閉ループオンライン適応評価](images/phase4_closed_loop_adaptation.png)
 
 - **パネルの読み方**:
   1. **左上（系譜 B：解錠遅延率推移）**: 灰破線（Static 凍結）が半年後に季節ドリフトで上昇する局面（Cycle 6）でも、青実線（Closed-Loop 月次 OTA 更新）は遅延率を大幅に抑制します。
@@ -361,15 +361,15 @@ ls -lh data/syn548_profile_v4_train.csv.gz data/syn548_profile_v4_eval.csv.gz
 ```
 
 #### 出力サンプル①：実車別 歴代アルゴリズム ROC / PR 比較（車両 `A00001`）
-![車両 A00001 歴代世代 ROC曲線比較](../outputs/roc_curve_A00001.png)
+![車両 A00001 歴代世代 ROC曲線比較](images/roc_curve_A00001.png)
 
 - **読み方**: 左パネルが ROC 曲線（AUC・Brier 比較）、中央パネルが Precision-Recall 曲線（PR-AUC・最大 F1 比較）、右パネルが閾値 $\theta$ スイープ特性。Gen 0〜Gen 7 の世代進化を単一車両で比較できます。
 
 #### 出力サンプル②：4 フェーズ E2E パレートフロント比較（`run_evaluation.py`）
-![4フェーズ E2E ROC・閾値スイープ・パレートフロント比較](../outputs/psmp_roc_and_pareto_evaluation.png)
+![4フェーズ E2E ROC・閾値スイープ・パレートフロント比較](images/psmp_roc_and_pareto_evaluation.png)
 
 #### 出力サンプル③：予定遅延時の動的タイムライン（`outputs/psmp_timeline_SES_0098.png`）
-![予定遅延時の動的タイムライン SES_0098](../outputs/psmp_timeline_SES_0098.png)
+![予定遅延時の動的タイムライン SES_0098](images/psmp_timeline_SES_0098.png)
 
 - **読み方**: 予想滞在 12.3 分に対して実際は 32.8 分へ遅延した異常ケース（`unexpected_delay`）。26 分経過時点で EdgeJev 側が待機電力へ落とし（総消費 `582 Wh` vs LightGBM `619 Wh`）、室温も目標 23.5℃ 付近（24.4℃）を維持できていることが分かります。
 

@@ -1,7 +1,7 @@
 """
 generate_report_pptx.py
 委託元報告会用 成果報告プレゼンテーションスライド (.pptx) 自動生成スクリプト
-16:9 ワイドスクリーン、プロフェッショナルな車載技術向けデザイン（全11スライド）
+16:9 ワイドスクリーン、プロフェッショナルな車載技術向けデザイン（全13スライド）
 """
 
 import sys
@@ -18,7 +18,7 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
     prs.slide_height = Inches(7.5)
     blank_layout = prs.slide_layouts[6]
 
-    TOTAL_SLIDES = 11
+    TOTAL_SLIDES = 13
 
     # 配色パレット
     COLOR_PRIMARY = RGBColor(15, 37, 65)     # Deep Navy
@@ -731,11 +731,271 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
         pi.font.color.rgb = COLOR_DARK
         pi.space_after = Pt(6)
 
-    # Slide 11: ロードマップ
+    # Slide 11: 4フェーズ処理フロー（Phase 1〜4 閉ループ & Gen 7 O(1) 判定）
+    slide11_flow = prs.slides.add_slide(blank_layout)
+    add_header(slide11_flow, "4フェーズ処理フロー（Phase 1〜4 閉ループ ＆ Gen 7 O(1) 判定）")
+    add_lead_banner(
+        slide11_flow,
+        "学習(P1)→初期計画(P2)→駐車監視(P3)→帰宅後再調整(P4)の閉ループに、Gen 7 43B O(1) 厳密制御を統合。",
+    )
+    add_footer(slide11_flow, 11)
+
+    phase_cards = [
+        (
+            "Phase 1: 収集・学習",
+            COLOR_PRIMARY,
+            [
+                "・走行ログから駐車履歴・POI抽出",
+                "・階層ECDF & Cold-Start補完",
+                "・Gen 7 43Bビットマップ学習",
+                "  (学習内75/25検証 + 曜日均一化)",
+            ],
+        ),
+        (
+            "Phase 2: IG-OFF 初期計画",
+            COLOR_SECONDARY,
+            [
+                "・帰還電費 & 余剰バジェット計算",
+                "・Jev 1-Pass 初期ポリシー推論",
+                "・BEV SoC<=20% 強制保護",
+                "・4機器初期状態 & 初回起床算出",
+            ],
+        ),
+        (
+            "Phase 3: 駐車中監視・制御",
+            COLOR_ACCENT,
+            [
+                "・系譜A: P(wake) vs 動的θ",
+                "  安全弁 + Re-sleep Guard",
+                "・系譜B: 43B O(1) 厳密判定",
+                "  25分ガード / 24h長期切替",
+            ],
+        ),
+        (
+            "Phase 4: 帰宅後評価・再調整",
+            RGBColor(124, 58, 237),
+            [
+                "・5方式比較 & ROC / PR / Brier",
+                "・閾値θスイープ (0.10〜0.90)",
+                "・嗜好(α, β) 適合 θ* 導出",
+                "・UI可視化 & Phase 1 へ反映",
+            ],
+        ),
+    ]
+
+    for idx, (ptitle, pcolor, pbullets) in enumerate(phase_cards):
+        cx = Inches(0.8 + idx * 3.01)
+        card = slide11_flow.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, cx, Inches(2.18), Inches(2.70), Inches(2.02))
+        card.fill.solid()
+        card.fill.fore_color.rgb = COLOR_CARD_BG
+        card.line.color.rgb = pcolor
+        card.line.width = Pt(1.5)
+
+        hdr = slide11_flow.shapes.add_shape(MSO_SHAPE.RECTANGLE, cx, Inches(2.18), Inches(2.70), Inches(0.42))
+        hdr.fill.solid()
+        hdr.fill.fore_color.rgb = pcolor
+        hdr.line.fill.background()
+        tfh = hdr.text_frame
+        tfh.vertical_anchor = MSO_ANCHOR.MIDDLE
+        ph = tfh.paragraphs[0]
+        ph.text = ptitle
+        ph.font.size = Pt(10.5)
+        ph.font.bold = True
+        ph.font.color.rgb = RGBColor(255, 255, 255)
+        ph.alignment = PP_ALIGN.CENTER
+
+        tb = slide11_flow.shapes.add_textbox(cx + Inches(0.10), Inches(2.66), Inches(2.50), Inches(1.48))
+        tfb = tb.text_frame
+        tfb.word_wrap = True
+        tfb.margin_left = tfb.margin_right = tfb.margin_top = tfb.margin_bottom = 0
+        for j, bl in enumerate(pbullets):
+            pb = tfb.paragraphs[0] if j == 0 else tfb.add_paragraph()
+            pb.text = bl
+            pb.font.size = Pt(9.2)
+            pb.font.color.rgb = COLOR_DARK
+            pb.space_after = Pt(3)
+
+        if idx < 3:
+            arr = slide11_flow.shapes.add_shape(
+                MSO_SHAPE.RIGHT_ARROW, cx + Inches(2.74), Inches(3.04), Inches(0.23), Inches(0.26)
+            )
+            arr.fill.solid()
+            arr.fill.fore_color.rgb = COLOR_SECONDARY
+            arr.line.fill.background()
+
+    fb_bar = slide11_flow.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.8), Inches(4.28), Inches(11.733), Inches(0.36))
+    fb_bar.fill.solid()
+    fb_bar.fill.fore_color.rgb = RGBColor(237, 233, 254)
+    fb_bar.line.color.rgb = RGBColor(167, 139, 250)
+    tffb = fb_bar.text_frame
+    tffb.vertical_anchor = MSO_ANCHOR.MIDDLE
+    pfb = tffb.paragraphs[0]
+    pfb.text = "◀━━  閉ループフィードバック：Phase 4 で導出した推奨閾値 θ*・嗜好パラメータ (α, β)・リスクモードを次回 Phase 1 / 3 へ反映  ━━"
+    pfb.font.size = Pt(9.5)
+    pfb.font.bold = True
+    pfb.font.color.rgb = RGBColor(91, 33, 182)
+    pfb.alignment = PP_ALIGN.CENTER
+
+    detail_boxes = [
+        (
+            Inches(0.8),
+            "Phase 3-A：4機器 動的確率推論ループ（系譜 A）",
+            COLOR_PRIMARY,
+            [
+                "① 条件付き帰還確率 P(wake | t, Δt) を ECDF / EdgeJev / LGBM で算出",
+                "② 実効閾値 eff_theta を動的補正（猛暑/厳冬・同乗者: -0.08 / 低SoC: +0.25）",
+                "③ パワートレイン緊急安全弁（BEV<=20% / PHEV<=15% / ICE・HEV高圧抑止）",
+                "④ HVAC最大ホールド超過で Re-sleep Guard (10分冷却) 発動 → 物理更新",
+            ],
+        ),
+        (
+            Inches(6.81),
+            "Phase 3-B：Gen 7 43-Byte O(1) 厳密判定フロー（系譜 B / 実機）",
+            COLOR_ACCENT,
+            [
+                "① 初期ガード判定：自宅 0分 / 出先 25分以内は Sleep 維持（チャタリング防止）",
+                "② 時間切替：経過 <= 24h (通常) / > 24h (長期; LONG100は12h) で参照表切替",
+                "③ risk_mode 判定：NORM_SLEEP_ONLY / OUT_SUPPRESSED 時は安全側 Sleep",
+                "④ 1bit参照：normal_slots[slot] / long_slots[slot] == 1 → Sleep, 0 → Deep Sleep",
+            ],
+        ),
+    ]
+    for dx, dtitle, dcol, dlines in detail_boxes:
+        dbox = slide11_flow.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, dx, Inches(4.74), Inches(5.72), Inches(2.08))
+        dbox.fill.solid()
+        dbox.fill.fore_color.rgb = COLOR_LIGHT_BG
+        dbox.line.color.rgb = dcol
+        dbox.line.width = Pt(1.2)
+        tfd = dbox.text_frame
+        tfd.word_wrap = True
+        tfd.margin_left = tfd.margin_right = Inches(0.18)
+        tfd.margin_top = Inches(0.14)
+        pd0 = tfd.paragraphs[0]
+        pd0.text = dtitle
+        pd0.font.size = Pt(11.5)
+        pd0.font.bold = True
+        pd0.font.color.rgb = dcol
+        pd0.space_after = Pt(6)
+        for dl in dlines:
+            pdl = tfd.add_paragraph()
+            pdl.text = dl
+            pdl.font.size = Pt(9.5)
+            pdl.font.color.rgb = COLOR_DARK
+            pdl.space_after = Pt(4)
+
+    # Slide 12: 評価ツール体系マップ（Phase 1〜4 × 2系譜）
+    slide12_tools = prs.slides.add_slide(blank_layout)
+    add_header(slide12_tools, "評価ツール体系マップ（Phase 1〜4 × 2系譜のカバレッジと拡張点）")
+    add_lead_banner(
+        slide12_tools,
+        "系譜A（4機器・ROC/快適性）と系譜B（Gen 7 厳密・1,000台）の2軸で全評価ツールを体系化し、STEP2拡張領域を特定。",
+    )
+    add_footer(slide12_tools, 12)
+
+    rows_data = [
+        ("対象フェーズ", "主要ツール / モジュール", "計測ポイント・評価内容", "系譜"),
+        ("共通基盤", "real_data_loader.py", "1,000台走行ログからの駐車セッション・POI抽出", "A / B"),
+        (
+            "Phase 1\n(収集・学習)",
+            "plot_vehicle_ecdf / evaluate_learning_steps\nevaluate_coldstart_strategies / verify_integrated_coldstart",
+            "ECDF多峰性適合度(KS/W1)・7〜365日学習曲線\n未訪問POI 4戦略比較・ナビカテゴリ連携再現",
+            "A",
+        ),
+        (
+            "Phase 2\n(IG-OFF計画)",
+            "run_evaluation / test_powertrain\n※専用ベンチマーク未整備（空白領域①）",
+            "帰還電費バジェット・初期4機器状態\nBEV/PHEV/HEV/ICE パワートレイン安全弁",
+            "A\n(空白)",
+        ),
+        (
+            "Phase 3\n(駐車中制御)",
+            "evaluate_strict_unlock_delay / export_vehicle_evaluation_sheet\nplot_vehicle_long_parking / plot_vehicle_strict_histograms / C99・Rust",
+            "1,000台完全因果の解錠遅延率 & 正味DeepSleep時間\n5モードExcel・長期タイムライン・要因①〜③診断・43B検証",
+            "B\n(中核)",
+        ),
+        (
+            "Phase 4\n(帰宅後評価)",
+            "phase4_post_trip_evaluator / plot_vehicle_roc\n※多期間閉ループ評価未整備（空白領域②）",
+            "ROC/PR/AUC/Brier・閾値θスイープ・嗜好(α,β)適合θ*\n実車別・歴代世代 (Gen 0〜7) 感度比較",
+            "A",
+        ),
+        (
+            "横断 UI / 報告",
+            "app/ui/app.py (Streamlit Tab 1〜5)\ngenerate_report_pptx.py",
+            "対話HMIダッシュボード (P1 / P3 Edge / P4)\n委託元向け成果報告スライド (.pptx) 自動生成",
+            "A + B",
+        ),
+    ]
+
+    tbl_shape = slide12_tools.shapes.add_table(len(rows_data), 4, Inches(0.8), Inches(2.16), Inches(11.733), Inches(3.68))
+    tbl = tbl_shape.table
+    tbl.columns[0].width = Inches(1.55)
+    tbl.columns[1].width = Inches(4.55)
+    tbl.columns[2].width = Inches(4.68)
+    tbl.columns[3].width = Inches(0.95)
+
+    for r_idx, row_vals in enumerate(rows_data):
+        for c_idx, val in enumerate(row_vals):
+            cell = tbl.cell(r_idx, c_idx)
+            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+            cell.fill.solid()
+            if r_idx == 0:
+                cell.fill.fore_color.rgb = COLOR_PRIMARY
+            elif r_idx == 3:
+                cell.fill.fore_color.rgb = RGBColor(255, 241, 242)
+            elif r_idx == 4:
+                cell.fill.fore_color.rgb = RGBColor(236, 253, 245)
+            else:
+                cell.fill.fore_color.rgb = COLOR_CARD_BG if r_idx % 2 == 1 else COLOR_LIGHT_BG
+
+            tfc = cell.text_frame
+            tfc.word_wrap = True
+            tfc.margin_left = tfc.margin_right = Inches(0.08)
+            tfc.margin_top = tfc.margin_bottom = Inches(0.04)
+            pc = tfc.paragraphs[0]
+            pc.text = val
+            pc.font.size = Pt(9.5 if r_idx == 0 else 8.8)
+            pc.font.bold = (r_idx == 0) or (c_idx in (0, 3))
+            if r_idx == 0:
+                pc.font.color.rgb = RGBColor(255, 255, 255)
+            elif r_idx == 3 and c_idx == 3:
+                pc.font.color.rgb = COLOR_HIGHLIGHT
+            elif r_idx == 4 and c_idx == 3:
+                pc.font.color.rgb = COLOR_ACCENT
+            else:
+                pc.font.color.rgb = COLOR_DARK
+            if c_idx in (0, 3):
+                pc.alignment = PP_ALIGN.CENTER
+
+    gap_box = slide12_tools.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.8), Inches(5.96), Inches(11.733), Inches(0.88))
+    gap_box.fill.solid()
+    gap_box.fill.fore_color.rgb = RGBColor(255, 247, 237)
+    gap_box.line.color.rgb = RGBColor(251, 146, 60)
+    gap_box.line.width = Pt(1.2)
+    tfg = gap_box.text_frame
+    tfg.word_wrap = True
+    tfg.margin_left = tfg.margin_right = Inches(0.18)
+    tfg.margin_top = Inches(0.08)
+    pg0 = tfg.paragraphs[0]
+    pg0.text = "体系化により明確化した STEP2 評価基盤の拡張ポイント（2つの空白領域）"
+    pg0.font.size = Pt(10.5)
+    pg0.font.bold = True
+    pg0.font.color.rgb = RGBColor(194, 65, 12)
+    pg0.space_after = Pt(2)
+    pg1 = tfg.add_paragraph()
+    pg1.text = "① Phase 2 専用ベンチマーク：実データ1,000台での帰還電費バジェット精度・無充電帰宅率・パワートレイン別安全弁作動率の定量評価"
+    pg1.font.size = Pt(9.2)
+    pg1.font.color.rgb = COLOR_DARK
+    pg2 = tfg.add_paragraph()
+    pg2.text = "② Phase 4 多期間閉ループ評価：再調整した推奨 θ*・リスクモードを翌期 Phase 1/3 へ戻した際の遅延率・省電力時間の継続改善検証"
+    pg2.font.size = Pt(9.2)
+    pg2.font.color.rgb = COLOR_DARK
+
+    # Slide 13: ロードマップ
     slide11 = prs.slides.add_slide(blank_layout)
     add_header(slide11, "まとめと今後のロードマップ（STEP2に向けて）")
     add_lead_banner(slide11, "STEP1の要求項目を完遂。C-DC実機マイコン実装とSTEP2（突発予測・他機能展開）への移行準備完了。")
-    add_footer(slide11, 11)
+    add_footer(slide11, 13)
 
     steps = [
         ("2026 Q4 (即時対応)", "QC8255実機マイコン実装・検証", [

@@ -181,3 +181,69 @@
 * **スマホ / 自宅PC**:
   * 見せる項目: リアルタイム状態（DeepSleep中/室温/残日数）、月間暗電流削減レポート、遅延履歴。
   * 設定できる項目: **「今から車へ向かう」ボタン**（突発時の遅延救済）、長期放置モード設定、カレンダー連携。
+
+---
+
+## 9. 4フェーズ処理フロー ＆ 検証ツール体系
+
+PSMP コア実装（`app/core/python/psmp/`・`app/core/embedded/`）の 4 フェーズ処理フローと、各フェーズの品質を検証するツール群の対応を以下に定義します（詳細版は `docs/PHASE_FLOWS_AND_TOOLS.md` を参照）。
+
+### 9.1 4フェーズ全体閉ループ ＆ 実行フロー
+
+```mermaid
+flowchart LR
+    LOG["走行・駐車イベント\n(IG-OFF / IG-ON / GPS / SoC / 外気温)"] --> P1
+
+    subgraph P1 ["Phase 1: 収集・学習"]
+        P1_1["階層 ECDF 分布学習\n(詳細 → POI → カテゴリ → 広域)"]
+        P1_2["Gen 7 43B ビットマップ学習\n(学習内75/25検証 + 曜日均一確保)"]
+    end
+
+    subgraph P2 ["Phase 2: IG-OFF 初期計画"]
+        P2_1["帰還電費・余剰バジェット計算\nBEV SoC<=20% 強制 EMERGENCY_SAVE\n4機器初期状態・初回起床時刻決定"]
+    end
+
+    subgraph P3 ["Phase 3: 駐車中監視・制御"]
+        P3_1["系譜A: 4機器 確率推論ループ\nP(wake) vs eff_theta / 安全弁 / Re-sleep"]
+        P3_2["系譜B: Gen 7 43B O(1) 判定\n25分ガード → 24h切替 → Sleep/DeepSleep"]
+    end
+
+    subgraph P4 ["Phase 4: 帰宅後評価・再調整"]
+        P4_1["省電力・快適性・遅延率集計\nROC/PR解析 → 最適 θ* 算出"]
+    end
+
+    P1 --> P2 --> P3 --> P4
+    P4 -.->|"θ*, α, β 更新"| P1
+```
+
+### 9.2 車載マイコン Phase 3-B（Gen 7 43-Byte O(1) 判定フロー）
+
+C99（`app/core/embedded/c/`）・Rust `no_std`（`app/core/embedded/rust/`）・Python（`calibrated_policy.py`）で完全同一のビット判定を実行します。
+
+```mermaid
+flowchart TD
+    E0(["定期ウェイクアップ / 監視ステップ\n(経過時間 t_min, 曜日 dow, 時刻 hour, 自宅 is_home)"]) --> E1{"t_min <= guard_min ?\n(自宅 0分 / 出先 25分)"}
+    E1 -->|"Yes"| SLEEP(["Sleep 維持 (即時解錠)"])
+    E1 -->|"No"| E2["slot = (dow % 7) * 24 + (hour % 24)"]
+    E2 --> E3{"t_min <= long_switch_h * 60 ?\n(既定 24h / LONG100 は 12h)"}
+    E3 -->|"Yes (通常駐車)"| E4{"risk_mode 判定"}
+    E4 -->|"NORM_SLEEP_ONLY"| SLEEP
+    E4 -->|"OUT_SUPPRESSED かつ 出先"| SLEEP
+    E4 -->|"FULL または 自宅"| E5{"normal_slots[slot] == 1 ?"}
+    E5 -->|"True"| SLEEP
+    E5 -->|"False"| DEEP(["Deep Sleep (暗電流最小化)"])
+    E3 -->|"No (長期駐車)"| E6{"long_slots[slot] == 1 ?"}
+    E6 -->|"True"| SLEEP
+    E6 -->|"False"| DEEP
+```
+
+### 9.3 フェーズ別 検証ツール対応マトリクス
+
+| 対象フェーズ | 検証ツール / テスト | 検証対象・計測ポイント | 系譜 |
+| :--- | :--- | :--- | :---: |
+| **共通基盤** | `tools/data_loaders/real_data_loader.py` | 1,000 台走行ログからの駐車セッション抽出 | A / B |
+| **Phase 1** | `plot_vehicle_ecdf.py`, `evaluate_learning_steps.py`, `evaluate_coldstart_strategies.py`, `verify_integrated_coldstart.py` | 多峰性適合度・学習曲線 (7〜365日)・未訪問 POI 補完・ナビ連携 | A |
+| **Phase 2** | `run_evaluation.py`, `tests/test_powertrain.py`, `tests/test_psmp_phases.py` *(専用ツール未整備)* | 帰還電費バジェット・4機器初期状態・BEV/PHEV/HEV/ICE 安全弁 | A |
+| **Phase 3** | `evaluate_strict_unlock_delay.py`, `export_vehicle_evaluation_sheet.py`, `plot_vehicle_long_parking.py`, `plot_vehicle_strict_histograms.py`, C99/Rust テスト | Gen 7 完全因果 解錠遅延率・正味 Deep Sleep 時間・5モード Excel・長期駐車タイムライン・要因①〜③診断・43B 組込検証 | **B** |
+| **Phase 4** | `tools/post_trip/phase4_post_trip_evaluator.py`, `plot_vehicle_roc.py` *(多期間閉ループ評価は未整備)* | ROC/PR/AUC/Brier・閾値 $\theta$ スイープ・嗜好 $(\alpha, \beta)$ 適合 $\theta^*$ 導出 | A |
+| **横断 UI / 報告** | `app/ui/app.py` (Tab 1〜5), `tools/reporting/generate_report_pptx.py` | 対話型 HMI ダッシュボード・成果報告スライド (`.pptx`) 生成 | A + B |

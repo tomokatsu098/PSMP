@@ -131,3 +131,49 @@
 * **更新頻度**: 月1回（または季節の変わり目、行動パターン変化検知時）。
 * **配信データサイズ**: ドライバ別ECDFテーブル（わずか **数KB〜数十KB**）。
 * **車載処理負荷**: OTA受信後にソート済み配列をメモリに展開するのみ（CPU負荷率 < 1%、所要時間 < 10ms）。車載走行・待受への影響は皆無。
+
+---
+
+## 付録：4フェーズ処理フロー ＆ 評価ツール体系マップ
+
+本検討書における各検証エビデンスが、PSMP の 4 フェーズ（Phase 1〜4）のどの処理・計測ポイントに対応しているかを体系化します（各フェーズの詳細フローチャートは `docs/PHASE_FLOWS_AND_TOOLS.md` を参照）。
+
+### 1. 評価ツール体系（4フェーズ × 2系譜カバレッジ）
+
+- **系譜 A（4機器・ROC / 快適性・電費系）**: 4機器シミュレーションによる ROC-AUC / Brier / 快適度 / 消費 Wh / 無充電帰宅率の検証。
+- **系譜 B（Gen 7 厳密・解錠遅延 / 暗電流系）**: 未来情報リークなしの完全因果時系列による 1,000 台全車の解錠遅延率・正味 Deep Sleep 時間検証。
+
+| 対象フェーズ | 主な検証ツール | 主な計測ポイント・出力 | 系譜 |
+| :--- | :--- | :--- | :---: |
+| **共通基盤** | `tools/data_loaders/real_data_loader.py` | 1,000 台走行ログからの駐車セッション・POI 抽出 | A / B |
+| **Phase 1**<br>(収集・学習) | `plot_vehicle_ecdf.py`<br>`evaluate_learning_steps.py`<br>`evaluate_coldstart_strategies.py`<br>`verify_integrated_coldstart.py` | ECDF 適合度・多峰性・ハザード曲線<br>学習期間 7〜365 日の学習曲線<br>未訪問 POI 4 戦略比較・ナビカテゴリ連携再現 | A |
+| **Phase 2**<br>(IG-OFF 計画) | `run_evaluation.py` / `tests/test_powertrain.py`<br>*(専用ベンチマークは STEP2 拡張候補)* | 帰還電費バジェット・初期 4 機器状態・BEV/PHEV/HEV/ICE 安全弁 | A |
+| **Phase 3**<br>(駐車中制御) | `evaluate_strict_unlock_delay.py`<br>`export_vehicle_evaluation_sheet.py`<br>`plot_vehicle_long_parking.py`<br>`plot_vehicle_strict_histograms.py`<br>`app/core/embedded/` (C99 / Rust テスト) | 1,000 台完全因果の解錠遅延率 & 正味 Deep Sleep 時間<br>5 モード比較 Excel & 遅延明細<br>常用スロット・長期駐車 (>=72h) タイムライン<br>5 カテゴリ別ヒストグラム & 未達要因①〜③診断<br>43B 互換性・O(1) 推論レイテンシ検証 | **B** |
+| **Phase 4**<br>(帰宅後評価) | `tools/post_trip/phase4_post_trip_evaluator.py`<br>`plot_vehicle_roc.py` | ROC / PR / AUC / Brier / F1・推奨 $\theta^*$ 導出<br>実車別・歴代世代 (Gen 0〜7) 感度特性比較<br>*(多期間オンライン閉ループ評価は STEP2 拡張候補)* | A |
+| **横断 UI / 報告** | `app/ui/app.py` (Tab 1〜5)<br>`tools/reporting/generate_report_pptx.py` | 対話ダッシュボード (P1 / P3 Edge / P4)<br>委託元向け成果報告スライド (`.pptx`) 自動生成 | A + B |
+
+### 2. 4フェーズ処理フロー ＆ ツール計測ポイント接続図
+
+```mermaid
+flowchart TB
+    CSV["実走行データ CSV\n(syn548_profile_v4 1,000台)"] --> LOADER["real_data_loader.py"]
+    LOADER --> P1
+
+    subgraph PIPE ["PSMP 4フェーズ処理フロー"]
+        direction LR
+        P1["Phase 1: 収集・学習\n・階層ECDF & Cold-Start補完\n・Gen 7 43B ビットマップ学習\n  (学習内75/25検証 + 曜日均一化)"]
+        P2["Phase 2: IG-OFF 初期計画\n・帰還電費 & 余剰バジェット算出\n・BEV SoC<=20% 強制保護\n・4機器初期状態決定"]
+        P3A["Phase 3-A: 4機器 動的監視\n・P(wake) & 動的閾値補正\n・パワートレイン安全弁\n・Re-sleep Guard (10分冷却)"]
+        P3B["Phase 3-B: Gen 7 43B O(1)\n・出先25分ガード\n・24h/12h 長期切替\n・Sleep / Deep Sleep 判定"]
+        P4["Phase 4: 帰宅後評価・再調整\n・5方式比較 & ROC/PR/Brier\n・嗜好(α, β) 適合 θ* 導出\n・Phase 1 フィードバック"]
+
+        P1 --> P2 --> P3A --> P4
+        P1 -->|"43B パック"| P3B
+        P4 -.->|"θ*, α, β 更新"| P1
+    end
+
+    P1 -.-> M1["plot_vehicle_ecdf.py\nevaluate_learning_steps.py\nevaluate_coldstart_strategies.py"]
+    P2 -.-> M2["run_evaluation.py\ntests/test_powertrain.py\n(Phase 2 専用評価は STEP2 課題)"]
+    P3B -.-> M3["evaluate_strict_unlock_delay.py\nexport_vehicle_evaluation_sheet.py\nplot_vehicle_long_parking.py\nplot_vehicle_strict_histograms.py"]
+    P4 -.-> M4["phase4_post_trip_evaluator.py\nplot_vehicle_roc.py\nStreamlit UI / PPTX"]
+```

@@ -32,12 +32,15 @@ PSMP/
 │   ├── gen2_ml_regression/        #   - [Gen 2] LightGBMモデル (車載マイコン制約の教訓)
 │   ├── gen3_ecdf_multimodal/      #   - [Gen 3] ECDF・カプランマイヤー生存関数 (AUC 0.70達成)
 │   ├── gen4_coldstart/            #   - [Gen 4] 未訪問先「個人癖×ナビカテゴリ」戦略 (AUC 0.81)
-│   └── gen5_powertrain/           #   - [Gen 5] 長期放置分離 & パワートレイン連動型安全弁
+│   ├── gen5_powertrain/           #   - [Gen 5] 長期放置分離 & パワートレイン連動型安全弁
+│   ├── gen6_embedded_edge/        #   - [Gen 6] QC8255 Cortex-R52 C99 / Rust no_std 組込エッジ
+│   └── gen7_calibrated_strict/    #   - [Gen 7] 43B キャリブレーション済みビットマップ & 厳密因果評価
 │
 ├── tests/                         # 単体・結合テストスイート
 ├── data/                          # 評価用データ (.csv.gz)
 ├── outputs/                       # 実行結果・生成グラフ・レポートPPTX
-└── docs/                          # 車載仕様書・論文ドラフト
+└── docs/                          # 車載仕様書・論文ドラフト・ツール体系＆フローチャート
+    └── PHASE_FLOWS_AND_TOOLS.md   #   - 評価ツール体系マップ & Phase 1〜4 Mermaid フローチャート
 ```
 
 ---
@@ -57,6 +60,21 @@ PSMP/
 
 ---
 
+## 🧭 評価ツール体系（Phase 1〜4 対応マトリクス）
+
+ツール群は **4フェーズ** と **2つの評価系譜（系譜 A: 4機器・ROC/快適性系 / 系譜 B: Gen 7 厳密・解錠遅延/暗電流系）** で体系化されています。各フェーズの処理フローチャート（Mermaid）と詳細解説は [docs/PHASE_FLOWS_AND_TOOLS.md](docs/PHASE_FLOWS_AND_TOOLS.md) を参照してください。
+
+| 対象フェーズ | 主なツール | 評価内容・役割 | 系譜 |
+| :--- | :--- | :--- | :---: |
+| **共通基盤** | `tools/data_loaders/real_data_loader.py` | 1,000台走行ログからの駐車セッション抽出 | A / B |
+| **Phase 1**<br>(収集・学習) | `plot_vehicle_ecdf.py`<br>`evaluate_learning_steps.py`<br>`evaluate_coldstart_strategies.py`<br>`verify_integrated_coldstart.py` | ECDF適合度・多峰性・ハザード分析<br>学習期間 7〜365日の学習曲線<br>未訪問POIの4戦略比較・ナビ連携検証 | A |
+| **Phase 2**<br>(IG-OFF計画) | *（現状専用ツールなし：`run_evaluation.py` / `tests/test_powertrain.py` で検証）* | 帰還電費バジェット・初期4機器状態・パワートレイン別安全弁 | A |
+| **Phase 3**<br>(駐車中制御) | `evaluate_strict_unlock_delay.py`<br>`export_vehicle_evaluation_sheet.py`<br>`plot_vehicle_long_parking.py`<br>`plot_vehicle_strict_histograms.py`<br>*(旧 `evaluate_long_parking_and_spontaneous.py` は非推奨)* | Gen 7 完全因果・解錠遅延率 & 正味DeepSleep時間評価<br>5モード比較 Excel シート出力<br>常用スロット・長期駐車タイムライン可視化<br>5カテゴリ別ヒストグラム & 未達要因①〜③診断 | **B** |
+| **Phase 4**<br>(帰宅後評価) | `tools/post_trip/phase4_post_trip_evaluator.py`<br>`plot_vehicle_roc.py` | ROC/PR曲線・AUC・Brier算出、$\theta^*$ 最適化<br>実車別・歴代世代 (Gen 0〜7) ROC比較 | A |
+| **横断・E2E**<br>(UI / 報告) | `run_evaluation.py`<br>`app/ui/app.py` (Streamlit Tab 1〜5)<br>`tools/reporting/generate_report_pptx.py` | 4フェーズ通しシミュレーション<br>対話ダッシュボード (P1 / P3 Edge / P4)<br>成果報告スライド (`.pptx`) 自動生成 | A + B |
+
+---
+
 ## 🚀 実行方法
 
 ```bash
@@ -69,15 +87,20 @@ pip install -e .
 # 3. 車載HMI・ROC再調整ダッシュボード (Streamlit UI) の起動
 .venv/bin/streamlit run app/ui/app.py
 
-# 4. 各種精度評価・ベンチマークの実行
+# 4. Phase 1 / Phase 4 評価ツール (系譜 A: 4機器・ROC/ECDF/Cold-Start)
 .venv/bin/python tools/evaluations/run_evaluation.py
+.venv/bin/python tools/evaluations/evaluate_learning_steps.py
 .venv/bin/python tools/evaluations/evaluate_coldstart_strategies.py
-.venv/bin/python tools/evaluations/evaluate_long_parking_and_spontaneous.py
-
-# 5. 車両ID指定によるROCカーブ出力ツール
+.venv/bin/python tools/evaluations/plot_vehicle_ecdf.py -v A00001
 .venv/bin/python tools/evaluations/plot_vehicle_roc.py --list-vehicles
-.venv/bin/python tools/evaluations/plot_vehicle_roc.py --vehicle-id A00001
-.venv/bin/python tools/evaluations/plot_vehicle_roc.py -v B00741 -o outputs/roc_B00741.png -n 50
+.venv/bin/python tools/evaluations/plot_vehicle_roc.py -v A00001
+
+# 5. Phase 3 厳密評価ツール (系譜 B: Gen 7 43Bビットマップ・1,000台全車)
+.venv/bin/python tools/evaluations/evaluate_strict_unlock_delay.py
+.venv/bin/python tools/evaluations/export_vehicle_evaluation_sheet.py            # 全1,000台 -> Excel
+.venv/bin/python tools/evaluations/export_vehicle_evaluation_sheet.py -v A00001  # 単体車両 -> Excel
+.venv/bin/python tools/evaluations/plot_vehicle_long_parking.py -v A00001
+.venv/bin/python tools/evaluations/plot_vehicle_strict_histograms.py -v B00633
 
 # 6. 委託元報告用プレゼンテーションスライド (PPTX) の自動生成
 .venv/bin/python tools/reporting/generate_report_pptx.py

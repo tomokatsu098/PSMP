@@ -49,11 +49,24 @@ def init_psmp_system():
     phase2 = Phase2IGOffPlanner(jev_engine, vehicle_sim)
     phase3 = Phase3ParkedMonitor(phase1, jev_engine, vehicle_sim, lgbm_engine=lgbm_engine)
     phase4 = Phase4PostTripEvaluator(phase1, phase2, phase3)
-    return phase1, phase2, phase3, phase4, lgbm_engine, train_records, test_records
+
+    # Tab 2 の ROC・パレート評価は起動時に 1 回だけキャッシュ算出して即時描画を実現
+    roc_sample: list[ParkingEventRecord] = []
+    per_drv: dict[str, int] = {}
+    for rec in test_records:
+        cnt = per_drv.get(rec.driver_id, 0)
+        if cnt < 6:
+            roc_sample.append(rec)
+            per_drv[rec.driver_id] = cnt + 1
+    roc_report = phase4.compute_roc_and_threshold_sweep(
+        roc_sample,
+        theta_grid=[0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85],
+    )
+    return phase1, phase2, phase3, phase4, lgbm_engine, train_records, test_records, roc_report
 
 
 def main():
-    phase1, phase2, phase3, phase4, lgbm_engine, train_records, test_records = init_psmp_system()
+    phase1, phase2, phase3, phase4, lgbm_engine, train_records, test_records, roc_report = init_psmp_system()
 
     st.title("🚗 PSMP: Power-Saving Management for Parked Vehicles")
     st.caption(
@@ -264,7 +277,6 @@ def main():
     # =========================================================================
     with tab2:
         st.subheader("📈 EdgeJev vs LightGBM: ROC感度特性曲線 (Sensitivity vs FPR) とパレートフロント比較")
-        roc_report = phase4.compute_roc_and_threshold_sweep(test_records)
 
         k1, k2, k3 = st.columns(3)
         k1.metric("EdgeJev ROC AUC (Brier Loss)", f"{roc_report.roc_auc_jev:.4f}", f"Brier: {roc_report.brier_score_jev:.4f} (確率較正誤差)")
@@ -554,7 +566,7 @@ def main():
         st.plotly_chart(fig_cs, use_container_width=True)
 
         # 実データ（syn548_profile_v4）の成果比較表
-        csv_path = Path(__file__).resolve().parent / "outputs" / "coldstart_unvisited_comparison.csv"
+        csv_path = Path(__file__).resolve().parents[2] / "outputs" / "coldstart_unvisited_comparison.csv"
         if csv_path.exists():
             st.subheader("📋 実データ（1,000台・548日走行ログ）での初訪問50セッション性能ベンチマーク")
             st.dataframe(pd.read_csv(csv_path), use_container_width=True)

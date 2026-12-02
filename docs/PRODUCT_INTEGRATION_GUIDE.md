@@ -263,3 +263,10 @@ ECU 統合時は、PSMP エンジンの出力状態（`S0`〜`S4`）を各パワ
 | 4 | Python ↔ C99 ↔ Rust 168 スロット一致検証 | `bm.to_packed_bytes()` を C99/Rust へ投入し全 168 スロット比較 | 全スロット・全 `risk_mode` で 100% 一致 |
 | 5 | 静的解析（MISRA-C / Compiler Warnings） | `-Wall -Wextra -Werror -pedantic` + 商用 MISRA チェッカ | 警告 0 件、動的メモリ確保 0 箇所 |
 | 6 | 実機 Cortex-R52 消費電流・復帰時間計測 | ベンチ環境にて `S0→S2→S0` 遷移と 12V 暗電流を実測 | `S2` 時暗電流削減目標（平均 ≧ 5.0mA 削減）クリア |
+
+### 参考：実機判定ロジック検証用 GUI エミュレータ（Streamlit Tab 5）
+
+実機ボードが手元にない段階でも、`.venv/bin/streamlit run app/ui/app.py` の **Tab 5** を用いることで、C99 / Rust と同等のパワートレイン別安全弁・Re-sleep Guard・状態遷移（`S0`〜`S4`）および 1,000 台全車検証結果を画面上で対話確認できます（詳細操作は `docs/TOOLS_USER_GUIDE.md` 第 5.6 節を参照）。
+
+![QC8255 車載エッジ推論エミュレータ画面](images/ui_tab5_qc8255_edge.png)
+![Gen 7 1,000台全車検証ダッシュボード画面](images/ui_tab5_gen7_dashboard.png)

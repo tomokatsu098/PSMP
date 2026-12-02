@@ -23,25 +23,29 @@ PSMP の評価ツールは、**「4フェーズ（Phase 1〜4）」** と **「2
 | `tools/evaluations/evaluate_learning_steps.py` | **Phase 1** | Phase 2〜4（学習曲線） | A（ROC / Brier / Wh） | 現役 |
 | `tools/evaluations/evaluate_coldstart_strategies.py` | **Phase 1** | Phase 2〜4（未訪問 POI） | A（ROC / Brier / Wh） | 現役 |
 | `tools/evaluations/verify_integrated_coldstart.py` | **Phase 1** | Phase 3・4（ナビ連携） | A（再現検証） | 現役 |
-| *（専用ツールなし → テスト / E2E で検証）* | **Phase 2** | — | A（4機器初期計画） | **空白領域** |
+| `tools/evaluations/evaluate_phase2_ig_off_planner.py` | **Phase 2** | パワートレイン 4 種安全弁 | A（IG-OFF 初期計画） | **現役（新規）** |
 | `tools/evaluations/evaluate_strict_unlock_delay.py` | **Phase 3** | Phase 1（スロット / ECDF） | **B（Gen 7 厳密）** | 現役（中核） |
 | `tools/evaluations/export_vehicle_evaluation_sheet.py` | **Phase 3** | Phase 4（Excel 集計） | **B（Gen 7 厳密）** | 現役（中核） |
 | `tools/evaluations/plot_vehicle_long_parking.py` | **Phase 3** | Phase 1（常用スロット） | **B（Gen 7 厳密）** | 現役 |
 | `tools/evaluations/plot_vehicle_strict_histograms.py` | **Phase 3** | Phase 1（要因①〜③診断） | **B（Gen 7 厳密）** | 現役 |
 | `tools/evaluations/evaluate_long_parking_and_spontaneous.py` | **Phase 3** | Phase 1 | B（旧近似） | **非推奨（Gen 5-6）** |
 | `tools/post_trip/phase4_post_trip_evaluator.py` | **Phase 4** | Phase 1（θ フィードバック） | A（ROC / PR / θ 最適化） | 現役（中核） |
+| `tools/evaluations/evaluate_phase4_closed_loop.py` | **Phase 4** | Phase 1 / 3（多期間閉ループ） | **A + B（オンライン適応）** | **現役（新規）** |
 | `tools/evaluations/plot_vehicle_roc.py` | **Phase 4** | Phase 1〜3（実車通し） | A（歴代 Gen 比較） | 現役 |
 | `tools/evaluations/run_evaluation.py` | **全フェーズ E2E** | Phase 1 → 2 → 3 → 4 | A（3ペルソナ合成） | 現役 |
 | `app/ui/app.py`（Streamlit UI） | **横断（Tab 1〜5）** | P1 / P3（Edge）/ P4 | A + B 統合 | 現役 |
 | `tools/reporting/generate_report_pptx.py` | **報告出力** | 全フェーズ成果まとめ | B 中心 | 現役 |
 | `app/core/embedded/c/tests/test_psmp_c.c` / `rust/.../src/lib.rs` | **Phase 3（Edge）** | 43B 互換・レイテンシ | B（組込実機検証） | 現役 |
 
-### 1.2 フェーズ別の詳細と今後の拡張ポイント
+### 1.2 フェーズ別の詳細と全 4 フェーズ完全網羅
 
 - **Phase 1（学習・分布推定・Cold-Start）**: `plot_vehicle_ecdf.py`, `evaluate_learning_steps.py`, `evaluate_coldstart_strategies.py`, `verify_integrated_coldstart.py` により、多峰性適合度・データ蓄積曲線・未訪問 POI 補完を多角的に評価可能。
-- **Phase 2（IG-OFF 初期計画）**: 現状は `run_evaluation.py` の通しシミュレーションと `tests/test_powertrain.py` / `tests/test_psmp_phases.py` で検証。実データ 1,000 台での帰還電費バジェット精度やパワートレイン別（BEV/PHEV/HEV/ICE）安全弁作動率を評価する専用ツールは今後の拡張候補。
-- **Phase 3（駐車中監視・Sleep / Deep Sleep 制御）**: `evaluate_strict_unlock_delay.py` を筆頭に、Excel 出力・長期駐車タイムライン・5カテゴリ診断ヒストグラム・C99/Rust 組込検証まで最も厚く整備済み。
-- **Phase 4（帰宅後評価・ROC 再調整）**: `phase4_post_trip_evaluator.py`, `plot_vehicle_roc.py`, Streamlit UI（Tab 1〜2）で単期評価と推奨閾値 $\theta^*$ 導出に対応。再調整した $\theta^*$ やリスクモードを翌期へ戻す「多期間オンライン閉ループ評価」は今後の拡張候補。
+- **Phase 2（IG-OFF 初期計画）**: `evaluate_phase2_ig_off_planner.py` により、実データ上の BEV/PHEV/HEV/ICE 4 パワートレイン別の帰還電費バジェット精度・安全弁作動率・初期 SoC ストレス感度を単体ベンチマーク可能。
+- **Phase 3（駐車中監視・Sleep / Deep Sleep 制御）**: `evaluate_strict_unlock_delay.py` を筆頭に、Excel 出力・長期駐車タイムライン・5カテゴリ診断ヒストグラム・C99/Rust 組込検証まで完備。
+- **Phase 4（帰宅後評価・ROC 再調整・閉ループ適応）**: `phase4_post_trip_evaluator.py`, `plot_vehicle_roc.py`, Streamlit UI（Tab 1〜2）に加え、`evaluate_phase4_closed_loop.py` で月次ローリング閉ループ（系譜 B の 43B OTA 更新 + 系譜 A の $\theta^*$ フィードバック）の継続改善を検証可能。
+- **関連手引きドキュメント**:
+  - 委託元・評価ツール利用者向け: `docs/CLIENT_TOOLS_USER_GUIDE.md`
+  - 製品搭載・車載 ECU / OTA 開発者向け: `docs/PRODUCT_INTEGRATION_GUIDE.md`
 
 ---
 
@@ -285,8 +289,8 @@ flowchart TB
         TP1_3["evaluate_coldstart_strategies.py\nverify_integrated_coldstart.py\n(未訪問POI 4戦略 & ナビカテゴリ検証)"]
     end
 
-    subgraph TOOLS_P2 ["Phase 2 計測ポイント (空白領域)"]
-        TP2_1["専用ベンチマーク未整備\n現状: run_evaluation.py &\ntests/test_powertrain.py で検証"]
+    subgraph TOOLS_P2 ["Phase 2 評価ツール群"]
+        TP2_1["evaluate_phase2_ig_off_planner.py\n(4パワートレイン初期計画 & SoCストレススイープ)"]
     end
 
     subgraph TOOLS_P3 ["Phase 3 (Gen 7 厳密・系譜B) 評価ツール群"]
@@ -304,7 +308,7 @@ flowchart TB
         TP4_2["plot_vehicle_roc.py\n(実車別 Gen 0〜7 ROC比較)"]
         TP4_3["run_evaluation.py\n(3ペルソナ 4フェーズE2E)"]
         TP4_4["app/ui/app.py (Streamlit Tab 1〜5)\ngenerate_report_pptx.py (報告PPTX)"]
-        TP4_GAP["閉ループ多期間評価ツール (未整備)\n(θ* 適用後の次期間改善量追跡)"]
+        TP4_CL["evaluate_phase4_closed_loop.py\n(月次43B OTA更新 & θ* 閉ループ適応)"]
     end
 
     P1 -.->|"ECDF / ハザード"| TP1_1
@@ -323,10 +327,10 @@ flowchart TB
     P4 -.->|"世代別ROC"| TP4_2
     P4 -.->|"E2Eパレート"| TP4_3
     P4 -.->|"UI / スライド"| TP4_4
-    P4 -.->|"次期フィードバック検証"| TP4_GAP
+    P4 -.->|"次期フィードバック検証"| TP4_CL
 
-    style TP2_1 fill:#fff1f2,stroke:#e11d48,stroke-dasharray: 5 5
-    style TP4_GAP fill:#fff1f2,stroke:#e11d48,stroke-dasharray: 5 5
+    style TP2_1 fill:#ecfdf5,stroke:#10b981
+    style TP4_CL fill:#ecfdf5,stroke:#10b981
 ```
 
 ### 3.2 計測ポイント対応一覧（どこで何を測っているか）
@@ -336,9 +340,9 @@ flowchart TB
 | **Phase 1 出力：ECDF 分布** | 滞在時間配列、多峰性、条件付きハザード $P(\text{wake} \mid t, \Delta t)$ | `plot_vehicle_ecdf.py`, Streamlit Tab 3 |
 | **Phase 1 出力：学習期間別モデル** | 7〜365日蓄積ごとの AUC / Brier / 快適度 / 省電力率 | `evaluate_learning_steps.py` |
 | **Phase 1 出力：未訪問 POI 補完** | 初訪問セッションでのカテゴリ ECDF / フリート事前分布の精度 | `evaluate_coldstart_strategies.py`, `verify_integrated_coldstart.py`, Streamlit Tab 4 |
-| **Phase 2 出力：初期計画・バジェット** | 帰還必要 SoC、余剰バジェット、BEV/PHEV/HEV/ICE 初期4機器状態 | `run_evaluation.py`, `tests/test_powertrain.py`, `tests/test_psmp_phases.py` *(専用ツール未整備)* |
+| **Phase 2 出力：初期計画・バジェット** | 帰還必要 SoC、余剰バジェット、BEV/PHEV/HEV/ICE 初期4機器状態・SoCストレス感度 | `evaluate_phase2_ig_off_planner.py`, `run_evaluation.py`, `tests/test_powertrain.py` |
 | **Phase 3-A ループ：時系列ステップ** | 各ステップの $P(\text{wake})$、`eff_theta`、4機器状態、Re-sleep、SoC ガード、消費 Wh | `phase4_post_trip_evaluator.py`, `plot_vehicle_roc.py`, `run_evaluation.py`, Streamlit Tab 1〜2 |
 | **Phase 3-B ループ：43B O(1) 判定** | 経過時間・曜日時刻に対する `Sleep` / `Deep Sleep` 遷移、IG-ON 瞬間の遅延有無、正味 Deep Sleep 時間 | `evaluate_strict_unlock_delay.py`, `export_vehicle_evaluation_sheet.py`, `plot_vehicle_long_parking.py`, `plot_vehicle_strict_histograms.py`, C99/Rust テスト, Streamlit Tab 5 |
 | **Phase 4 出力：ROC / PR / 推奨 $\theta^*$** | TP/FP/TN/FN、ROC-AUC、PR-AUC、Brier Score、嗜好 $(\alpha, \beta)$ 適合 $\theta^*$ | `phase4_post_trip_evaluator.py`, `plot_vehicle_roc.py`, Streamlit Tab 2, `generate_report_pptx.py` |
-| **Phase 4 → Phase 1 フィードバック** | 更新後 $\theta^*$・リスクモードを次期間へ適用した際の改善推移 | *(多期間オンライン評価ツール未整備)* |
+| **Phase 4 → Phase 1 フィードバック** | 更新後 43B ビットマップ・$\theta^*$・リスクモードを次期間へ適用した際の改善推移 | `evaluate_phase4_closed_loop.py` |
 

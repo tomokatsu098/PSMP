@@ -885,10 +885,10 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
 
     # Slide 12: 評価ツール体系マップ（Phase 1〜4 × 2系譜）
     slide12_tools = prs.slides.add_slide(blank_layout)
-    add_header(slide12_tools, "評価ツール体系マップ（Phase 1〜4 × 2系譜のカバレッジと拡張点）")
+    add_header(slide12_tools, "評価ツール体系マップ（Phase 1〜4 × 2系譜 完全網羅）")
     add_lead_banner(
         slide12_tools,
-        "系譜A（4機器・ROC/快適性）と系譜B（Gen 7 厳密・1,000台）の2軸で全評価ツールを体系化し、STEP2拡張領域を特定。",
+        "系譜A（4機器・ROC/快適性）と系譜B（Gen 7 厳密・1,000台）の2軸で全4フェーズの評価基盤および利用手引きを完備。",
     )
     add_footer(slide12_tools, 12)
 
@@ -903,9 +903,9 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
         ),
         (
             "Phase 2\n(IG-OFF計画)",
-            "run_evaluation / test_powertrain\n※専用ベンチマーク未整備（空白領域①）",
-            "帰還電費バジェット・初期4機器状態\nBEV/PHEV/HEV/ICE パワートレイン安全弁",
-            "A\n(空白)",
+            "evaluate_phase2_ig_off_planner.py\n(run_evaluation / test_powertrain 連携)",
+            "4パワートレイン(BEV/PHEV/HEV/ICE) 初期計画・帰還電費\n無充電帰宅余裕率・初期SoCストレス安全弁スイープ",
+            "A\n(完備)",
         ),
         (
             "Phase 3\n(駐車中制御)",
@@ -915,14 +915,14 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
         ),
         (
             "Phase 4\n(帰宅後評価)",
-            "phase4_post_trip_evaluator / plot_vehicle_roc\n※多期間閉ループ評価未整備（空白領域②）",
-            "ROC/PR/AUC/Brier・閾値θスイープ・嗜好(α,β)適合θ*\n実車別・歴代世代 (Gen 0〜7) 感度比較",
-            "A",
+            "phase4_post_trip_evaluator / plot_vehicle_roc\nevaluate_phase4_closed_loop.py",
+            "ROC/PR/AUC/Brier・閾値θスイープ・嗜好(α,β)適合θ*\n月次43B OTA更新 & θ* フィードバック多期間閉ループ評価",
+            "A + B\n(完備)",
         ),
         (
             "横断 UI / 報告",
-            "app/ui/app.py (Streamlit Tab 1〜5)\ngenerate_report_pptx.py",
-            "対話HMIダッシュボード (P1 / P3 Edge / P4)\n委託元向け成果報告スライド (.pptx) 自動生成",
+            "app/ui/app.py (Streamlit Tab 1〜5)\ngenerate_report_pptx.py / 各種利用手引き",
+            "対話HMIダッシュボード (P1 / P3 Edge / P4)・PPTX自動生成\n委託元向けツール手引き & 製品搭載C99/Rust/OTA実装手引き",
             "A + B",
         ),
     ]
@@ -941,10 +941,8 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
             cell.fill.solid()
             if r_idx == 0:
                 cell.fill.fore_color.rgb = COLOR_PRIMARY
-            elif r_idx == 3:
-                cell.fill.fore_color.rgb = RGBColor(255, 241, 242)
-            elif r_idx == 4:
-                cell.fill.fore_color.rgb = RGBColor(236, 253, 245)
+            elif r_idx in (3, 4, 5):
+                cell.fill.fore_color.rgb = RGBColor(236, 253, 245) if r_idx == 4 else RGBColor(240, 249, 255)
             else:
                 cell.fill.fore_color.rgb = COLOR_CARD_BG if r_idx % 2 == 1 else COLOR_LIGHT_BG
 
@@ -958,10 +956,8 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
             pc.font.bold = (r_idx == 0) or (c_idx in (0, 3))
             if r_idx == 0:
                 pc.font.color.rgb = RGBColor(255, 255, 255)
-            elif r_idx == 3 and c_idx == 3:
-                pc.font.color.rgb = COLOR_HIGHLIGHT
-            elif r_idx == 4 and c_idx == 3:
-                pc.font.color.rgb = COLOR_ACCENT
+            elif r_idx in (3, 4, 5) and c_idx == 3:
+                pc.font.color.rgb = COLOR_ACCENT if r_idx == 4 else COLOR_SECONDARY
             else:
                 pc.font.color.rgb = COLOR_DARK
             if c_idx in (0, 3):
@@ -969,25 +965,25 @@ def create_deck(output_path="outputs/PSMP_電力マネジメント_成果報告.
 
     gap_box = slide12_tools.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.8), Inches(5.96), Inches(11.733), Inches(0.88))
     gap_box.fill.solid()
-    gap_box.fill.fore_color.rgb = RGBColor(255, 247, 237)
-    gap_box.line.color.rgb = RGBColor(251, 146, 60)
+    gap_box.fill.fore_color.rgb = RGBColor(236, 253, 245)
+    gap_box.line.color.rgb = COLOR_ACCENT
     gap_box.line.width = Pt(1.2)
     tfg = gap_box.text_frame
     tfg.word_wrap = True
     tfg.margin_left = tfg.margin_right = Inches(0.18)
     tfg.margin_top = Inches(0.08)
     pg0 = tfg.paragraphs[0]
-    pg0.text = "体系化により明確化した STEP2 評価基盤の拡張ポイント（2つの空白領域）"
+    pg0.text = "全 4 フェーズ評価基盤 ＆ 2種類の実用手引きドキュメントを整備完了"
     pg0.font.size = Pt(10.5)
     pg0.font.bold = True
-    pg0.font.color.rgb = RGBColor(194, 65, 12)
+    pg0.font.color.rgb = RGBColor(6, 95, 70)
     pg0.space_after = Pt(2)
     pg1 = tfg.add_paragraph()
-    pg1.text = "① Phase 2 専用ベンチマーク：実データ1,000台での帰還電費バジェット精度・無充電帰宅率・パワートレイン別安全弁作動率の定量評価"
+    pg1.text = "① 委託元向けツール利用手引き (docs/CLIENT_TOOLS_USER_GUIDE.md)：目的別逆引きガイド・全CLIコマンド・Excel/チャート読解手順"
     pg1.font.size = Pt(9.2)
     pg1.font.color.rgb = COLOR_DARK
     pg2 = tfg.add_paragraph()
-    pg2.text = "② Phase 4 多期間閉ループ評価：再調整した推奨 θ*・リスクモードを翌期 Phase 1/3 へ戻した際の遅延率・省電力時間の継続改善検証"
+    pg2.text = "② 製品搭載向け実装手引き (docs/PRODUCT_INTEGRATION_GUIDE.md)：43B OTAバイナリ仕様・QC8255 C99/Rust組込コード・安全弁設計"
     pg2.font.size = Pt(9.2)
     pg2.font.color.rgb = COLOR_DARK
 

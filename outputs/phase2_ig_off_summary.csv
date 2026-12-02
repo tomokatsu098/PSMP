@@ -1,0 +1,5 @@
+﻿powertrain,sessions,vehicles,avg_dist_home_km,avg_home_drive_kwh,avg_budget_kwh,avg_budget_soc_pct,zero_charge_home_feasible_pct,emergency_save_rate_pct,home_range_guard_rate_pct,hvac_off_rate_pct,hvac_eco_hold_rate_pct,ivi_deep_sleep_rate_pct,ivi_standby_rate_pct,batt_off_rate_pct,sentry_low_pir_rate_pct,sentry_full_ai_rate_pct,avg_first_wakeup_min
+BEV,750,50,4.14,0.638,23.906,39.84,96.53,6.4,3.07,100.0,0.0,92.27,7.73,100.0,30.93,69.07,72.35
+PHEV,750,50,4.14,0.576,6.014,40.09,97.47,4.0,4.67,100.0,0.0,92.13,7.87,100.0,30.27,69.73,72.35
+HEV,750,50,4.14,0.188,0.49,27.2,100.0,14.67,7.6,100.0,0.0,93.07,6.93,100.0,100.0,0.0,72.35
+ICE,750,50,4.14,0.276,0.055,7.65,100.0,68.13,6.27,100.0,0.0,100.0,0.0,100.0,100.0,0.0,72.35

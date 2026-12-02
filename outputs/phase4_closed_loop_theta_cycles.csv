@@ -1,0 +1,5 @@
+﻿cycle,sessions,static_theta,closed_loop_theta_used,closed_loop_theta_next,static_ready_rate_pct,closed_loop_ready_rate_pct,static_energy_saving_pct,closed_loop_energy_saving_pct,static_utility,closed_loop_utility,closed_loop_roc_auc
+1,10,0.45,0.45,0.25,40.0,40.0,82.8,82.8,0.6309,0.6309,0.8697
+2,10,0.45,0.25,0.45,50.0,60.0,84.8,81.1,0.7428,0.7708,0.9242
+3,10,0.45,0.45,0.45,10.0,10.0,52.1,52.1,0.468,0.468,0.4511
+4,10,0.45,0.45,0.25,0.0,0.0,87.6,87.6,0.3642,0.3642,0.7932
